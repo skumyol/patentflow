@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { AppHeader } from "../components/AppHeader";
+import { AppShell } from "../components/AppShell";
+import { StatCard } from "../components/StatCard";
 import { apiClient } from "../lib/apiClient";
 import type { FileRecord } from "../types";
 
@@ -56,14 +57,24 @@ export function DashboardPage() {
     }
   }
 
+  // Stat cards derived client-side from the files list — no new endpoint (spec 008).
+  const totalFiles = files.length;
+  const activeFiles = files.filter((f) => f.status === "active").length;
+  const otherFiles = totalFiles - activeFiles;
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <AppHeader />
-      <main className="mx-auto max-w-4xl px-6 py-8">
-        <section className="mb-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-slate-900">
-            Yeni dosya
-          </h2>
+    <AppShell>
+      <div className="mx-auto max-w-4xl px-6 py-8">
+        {/* Stat cards row */}
+        <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Toplam dosya" value={totalFiles} />
+          <StatCard label="Aktif" value={activeFiles} />
+          <StatCard label="Diğer" value={otherFiles} />
+        </section>
+
+        {/* New file form */}
+        <section className="mb-8 rounded-[28px] border border-line bg-card p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Yeni dosya</h2>
           <form onSubmit={handleCreate} className="grid grid-cols-2 gap-3">
             <input
               required
@@ -72,14 +83,14 @@ export function DashboardPage() {
               onChange={(e) =>
                 setForm({ ...form, application_no: e.target.value })
               }
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
             />
             <input
               required
               placeholder="Başlık"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
             />
             <input
               type="date"
@@ -88,55 +99,56 @@ export function DashboardPage() {
               onChange={(e) =>
                 setForm({ ...form, filing_date: e.target.value })
               }
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
             />
             <input
               placeholder="Başvuru sahibi"
               value={form.applicant}
               onChange={(e) => setForm({ ...form, applicant: e.target.value })}
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
             />
             <input
               placeholder="Buluş sahibi"
               value={form.inventor}
               onChange={(e) => setForm({ ...form, inventor: e.target.value })}
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
             />
             <button
               type="submit"
               disabled={creating}
-              className="col-span-2 rounded bg-brand py-2 text-sm text-white hover:bg-brand-dark disabled:opacity-60"
+              className="col-span-2 rounded-2xl bg-accent py-2 text-sm font-medium text-cream hover:bg-accent/90 disabled:opacity-60"
             >
               {creating ? "Oluşturuluyor..." : "Dosya oluştur"}
             </button>
           </form>
-          {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+          {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         </section>
 
-        <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
-          <h2 className="border-b border-slate-200 px-6 py-4 text-lg font-semibold text-slate-900">
+        {/* File list */}
+        <section className="rounded-[28px] border border-line bg-card shadow-sm">
+          <h2 className="border-b border-line px-6 py-4 text-lg font-semibold text-ink">
             Dosyalar
           </h2>
           {loading ? (
-            <p className="px-6 py-6 text-sm text-slate-500">Yükleniyor...</p>
+            <p className="px-6 py-6 text-sm text-muted">Yükleniyor...</p>
           ) : files.length === 0 ? (
-            <p className="px-6 py-6 text-sm text-slate-500">Henüz dosya yok.</p>
+            <p className="px-6 py-6 text-sm text-muted">Henüz dosya yok.</p>
           ) : (
             <ul>
               {files.map((file) => (
                 <li
                   key={file.id}
-                  className="flex items-center justify-between border-b border-slate-100 px-6 py-4 last:border-b-0"
+                  className="flex items-center justify-between border-b border-line px-6 py-4 last:border-b-0"
                 >
                   <div>
-                    <p className="font-medium text-slate-900">{file.title}</p>
-                    <p className="text-sm text-slate-500">
+                    <p className="font-medium text-ink">{file.title}</p>
+                    <p className="text-sm text-muted">
                       {file.application_no} · {file.status}
                     </p>
                   </div>
                   <Link
                     to={`/files/${file.id}`}
-                    className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+                    className="rounded-2xl border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
                   >
                     Aç / Belge yükle
                   </Link>
@@ -145,7 +157,7 @@ export function DashboardPage() {
             </ul>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

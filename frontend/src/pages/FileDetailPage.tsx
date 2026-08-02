@@ -1,6 +1,10 @@
 import { type ChangeEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { AppHeader } from "../components/AppHeader";
+import { AIBox } from "../components/AIBox";
+import { AppShell } from "../components/AppShell";
+import { DeadlineRow } from "../components/DeadlineRow";
+import { DocUploadCard } from "../components/DocUploadCard";
+import { StatusTag, statusTagFor } from "../components/StatusTag";
 import { apiClient } from "../lib/apiClient";
 import { subscribeWebSocket } from "../lib/ws";
 import type { DraftRecord, FileDetail, TemplateName } from "../types";
@@ -10,25 +14,6 @@ const TEMPLATES: { name: TemplateName; label: string }[] = [
   { name: "savunma", label: "Savunma taslağı" },
   { name: "email", label: "E-posta taslağı" },
 ];
-
-function statusBadge(status: string) {
-  const styles: Record<string, string> = {
-    pending: "bg-amber-100 text-amber-800",
-    processed: "bg-green-100 text-green-800",
-    failed: "bg-red-100 text-red-800",
-  };
-  const label: Record<string, string> = {
-    pending: "İşleniyor",
-    processed: "İşlendi",
-    failed: "İşlenemedi",
-  };
-  const cls = styles[status] ?? "bg-slate-100 text-slate-700";
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>
-      {label[status] ?? status}
-    </span>
-  );
-}
 
 export function FileDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -124,174 +109,154 @@ export function FileDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <AppHeader />
-        <p className="px-6 py-8 text-sm text-slate-500">Yükleniyor...</p>
-      </div>
+      <AppShell>
+        <p className="px-6 py-8 text-sm text-muted">Yükleniyor...</p>
+      </AppShell>
     );
   }
 
   if (!file) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <AppHeader />
-        <p className="px-6 py-8 text-sm text-red-600">Dosya bulunamadı.</p>
-      </div>
+      <AppShell>
+        <p className="px-6 py-8 text-sm text-danger">Dosya bulunamadı.</p>
+      </AppShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <AppHeader />
-      <main className="mx-auto max-w-4xl space-y-6 px-6 py-8">
-        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-900">{file.title}</h1>
-          <p className="mt-1 text-sm text-slate-500">
+    <AppShell>
+      <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+        {/* File meta card */}
+        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+          <h1 className="text-lg font-semibold text-ink">{file.title}</h1>
+          <p className="mt-1 text-sm text-muted">
             {file.application_no} · {file.status}
           </p>
-          <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-slate-700">
+          <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-ink">
             <div>
-              <dt className="text-slate-500">Başvuru tarihi</dt>
+              <dt className="text-muted">Başvuru tarihi</dt>
               <dd>{file.filing_date ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Başvuru sahibi</dt>
+              <dt className="text-muted">Başvuru sahibi</dt>
               <dd>{file.applicant ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Buluş sahibi</dt>
+              <dt className="text-muted">Buluş sahibi</dt>
               <dd>{file.inventor ?? "—"}</dd>
             </div>
           </dl>
         </section>
 
-        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">Belgeler</h2>
-            <label className="cursor-pointer rounded bg-brand px-3 py-1.5 text-sm text-white hover:bg-brand-dark">
-              {uploading ? "Yükleniyor..." : "Belge yükle"}
-              <input
-                type="file"
-                className="hidden"
-                onChange={handleUpload}
-                disabled={uploading}
-              />
-            </label>
-          </div>
-          {uploadError && (
-            <p className="mb-3 text-sm text-red-600">{uploadError}</p>
-          )}
+        {/* Documents */}
+        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Belgeler</h2>
+          <DocUploadCard
+            uploading={uploading}
+            error={uploadError}
+            onUpload={handleUpload}
+          />
           {file.documents.length === 0 ? (
-            <p className="text-sm text-slate-500">Henüz belge yok.</p>
+            <p className="text-sm text-muted">Henüz belge yok.</p>
           ) : (
             <ul className="space-y-3">
-              {file.documents.map((doc) => (
-                <li
-                  key={doc.id}
-                  className="rounded border border-slate-200 p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-slate-900">
-                        {doc.original_filename}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {doc.document_type}
-                      </p>
+              {file.documents.map((doc) => {
+                const tag = statusTagFor(doc.processed_status);
+                return (
+                  <li
+                    key={doc.id}
+                    className="rounded-2xl border border-line p-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium text-ink">
+                          {doc.original_filename}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {doc.document_type}
+                        </p>
+                      </div>
+                      <StatusTag variant={tag.variant}>{tag.label}</StatusTag>
                     </div>
-                    {statusBadge(doc.processed_status)}
-                  </div>
-                  {doc.extracted_data && (
-                    <pre className="mt-2 overflow-x-auto rounded bg-slate-50 p-2 text-xs text-slate-700">
-                      {JSON.stringify(doc.extracted_data, null, 2)}
-                    </pre>
-                  )}
-                </li>
-              ))}
+                    {doc.extracted_data && (
+                      <pre className="mt-2 overflow-x-auto rounded-xl bg-cream/60 p-2 text-xs text-ink">
+                        {JSON.stringify(doc.extracted_data, null, 2)}
+                      </pre>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
 
-        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-slate-900">Süreler</h2>
+        {/* Deadlines */}
+        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Süreler</h2>
           {file.deadlines.length === 0 ? (
-            <p className="text-sm text-slate-500">Henüz süre yok.</p>
+            <p className="text-sm text-muted">Henüz süre yok.</p>
           ) : (
-            <ul className="space-y-2">
+            <div className="space-y-2.5">
               {file.deadlines.map((deadline) => (
-                <li
+                <DeadlineRow
                   key={deadline.id}
-                  className="rounded border border-slate-200 p-3 text-sm"
-                >
-                  <p className="font-medium text-slate-900">
-                    {deadline.deadline_type} · {deadline.due_date}
-                  </p>
-                  {deadline.description && (
-                    <p className="text-slate-600">{deadline.description}</p>
-                  )}
-                  <p className="text-xs text-slate-500">{deadline.status}</p>
-                </li>
+                  title={`${deadline.deadline_type} · ${deadline.due_date}`}
+                  meta={deadline.description ?? undefined}
+                  statusLabel={deadline.status}
+                  statusVariant="bronze"
+                />
               ))}
-            </ul>
+            </div>
           )}
         </section>
 
-        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-slate-900">
-            Taslaklar
-          </h2>
-          <div className="mb-4 flex gap-2">
+        {/* Drafts */}
+        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Taslaklar</h2>
+          <div className="mb-4 flex flex-wrap gap-2">
             {TEMPLATES.map((tpl) => (
               <button
                 key={tpl.name}
                 type="button"
                 onClick={() => handleGenerateDraft(tpl.name)}
                 disabled={pendingTemplate === tpl.name}
-                className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-60"
+                className="rounded-2xl border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5 disabled:opacity-60"
               >
                 {pendingTemplate === tpl.name ? "Oluşturuluyor..." : tpl.label}
               </button>
             ))}
           </div>
           {drafts.length === 0 ? (
-            <p className="text-sm text-slate-500">Henüz taslak yok.</p>
+            <p className="text-sm text-muted">Henüz taslak yok.</p>
           ) : (
-            <ul className="space-y-3">
+            <div className="space-y-3">
               {drafts.map((draft) => (
-                <li
-                  key={draft.id}
-                  className="rounded border border-slate-200 p-3"
-                >
+                <AIBox key={draft.id} label={draft.template_name}>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-sm font-medium text-slate-900">
-                      {draft.template_name}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {draft.status}
-                    </span>
+                    <span className="text-xs text-gold/70">{draft.status}</span>
                   </div>
                   {draft.output_text ? (
                     <>
-                      <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs text-slate-700">
+                      <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-cream/82">
                         {draft.output_text}
                       </pre>
                       <button
                         type="button"
                         onClick={() => copyDraft(draft.output_text ?? "")}
-                        className="mt-2 rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50"
+                        className="mt-2 rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
                       >
                         Kopyala
                       </button>
                     </>
                   ) : (
-                    <p className="text-xs text-slate-500">Bekleniyor...</p>
+                    <p className="text-xs text-cream/60">Bekleniyor...</p>
                   )}
-                </li>
+                </AIBox>
               ))}
-            </ul>
+            </div>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

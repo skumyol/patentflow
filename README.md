@@ -3,9 +3,11 @@
 AI-assisted platform for Turkish patent operations (OCR/extraction of official
 correspondence, deadline tracking, AI-drafted responses).
 
-Status: **pre-code**. Folder structure and process docs only — no backend or
-frontend exists yet. See [docs/architecture](docs/architecture/hardened-architecture.md)
-for what's actually being built first.
+Status: **MVP implemented**. Backend (FastAPI + Postgres + Procrastinate)
+and frontend (React 19 + Vite + Tailwind v4) are in place against approved
+specs 001–008. See [docs/architecture](docs/architecture/hardened-architecture.md)
+for the target architecture and [`docs/specs/`](docs/specs/README.md) for
+what each feature covers.
 
 ## How this repo works
 
@@ -30,7 +32,9 @@ without asking.
 ## Layout
 
 ```
-backend/    FastAPI service (empty until the first spec lands)
-frontend/   React app (empty until the first spec lands)
+backend/    FastAPI service — auth, file CRUD, OCR pipeline, extraction,
+            deadline creation, AI draft generation (specs 001–005)
+frontend/   React app — auth shell, dashboard, file detail with live
+            WebSocket status flips, drafts (specs 006–008)
 docs/       specs, ADRs, architecture, process
 ```
