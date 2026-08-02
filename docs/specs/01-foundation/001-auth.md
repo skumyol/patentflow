@@ -37,13 +37,13 @@ Requests need to identify a user and their firm so data can be scoped
 
 ## Acceptance criteria
 
-- [ ] Register creates firm (if new) + user, returns a working token
-- [ ] Second registration against an existing `firm_name` with a new email
+- [x] Register creates firm (if new) + user, returns a working token
+- [x] Second registration against an existing `firm_name` with a new email
       succeeds and joins that firm; wrong password on existing email fails
-- [ ] Login rejects wrong password / unknown email with 401, no user
+- [x] Login rejects wrong password / unknown email with 401, no user
       enumeration detail in the error message
-- [ ] `GET /auth/me` requires a valid token; expired/invalid token → 401
-- [ ] Every authenticated request sets `app.firm_id` before touching the DB
+- [x] `GET /auth/me` requires a valid token; expired/invalid token → 401
+- [x] Every authenticated request sets `app.firm_id` before touching the DB
 
 ## Test plan
 

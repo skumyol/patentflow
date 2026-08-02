@@ -40,14 +40,14 @@ def create_deadline_from_extraction(file_id: UUID, parsed: ExtractedData) -> Dea
 
 ## Acceptance criteria
 
-- [ ] A fixture set of realistic OCR text samples produces the expected
+- [x] A fixture set of realistic OCR text samples produces the expected
       `application_no`/dates/`deadline_days` (ground-truth regression suite —
       this is the automated accuracy check the plan critique flagged as
       missing; it starts small and grows, it doesn't wait for "later")
-- [ ] Absent fields don't crash extraction — `ExtractedData` fields are
+- [x] Absent fields don't crash extraction — `ExtractedData` fields are
       `None`/empty, not an exception
-- [ ] A deadline row is created only when `deadline_days` is present
-- [ ] `extracted_data_version` is stamped on every write
+- [x] A deadline row is created only when `deadline_days` is present
+- [x] `extracted_data_version` is stamped on every write
 
 ## Test plan
 

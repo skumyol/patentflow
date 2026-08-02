@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PatentFlow TR — Marka & Patent Operasyon Asistanı</title>
+  <style>
+    :root{
+      --bg:#f6f1e9;
+      --bg-2:#efe6d8;
+      --ink:#16221f;
+      --muted:#68736d;
+      --line:rgba(22,34,31,.12);
+      --card:#fffaf2;
+      --card-2:#fffdf8;
+      --accent:#1f5b49;
+      --accent-2:#bc7a3a;
+      --accent-3:#d5a85f;
+      --soft:#e8d8c2;
+      --danger:#a84736;
+      --ok:#2f7a50;
+      --shadow:0 24px 70px rgba(41,32,19,.13);
+      --radius:28px;
+      --radius-sm:16px;
+      --max:1180px;
+      --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Arial, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      font-family:var(--font);
+      color:var(--ink);
+      background:
+        radial-gradient(circle at 8% 4%, rgba(213,168,95,.22), transparent 31%),
+        radial-gradient(circle at 85% 0%, rgba(31,91,73,.13), transparent 34%),
+        linear-gradient(180deg, var(--bg), #fbf7ef 42%, var(--bg));
+      line-height:1.55;
+    }
+    a{color:inherit;text-decoration:none}
+    .nav{
+      position:sticky;top:0;z-index:50;
+      backdrop-filter: blur(16px);
+      background:rgba(246,241,233,.78);
+      border-bottom:1px solid var(--line);
+    }
+    .nav-inner{
+      max-width:var(--max);margin:0 auto;padding:14px 22px;
+      display:flex;align-items:center;justify-content:space-between;gap:18px;
+    }
+    .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em}
+    .brand-mark{
+      width:36px;height:36px;border-radius:12px;
+      background:linear-gradient(135deg,var(--accent),#79a28d);
+      position:relative;box-shadow:0 12px 30px rgba(31,91,73,.22);
+    }
+    .brand-mark:before{content:"";position:absolute;left:9px;top:8px;width:17px;height:20px;border:2px solid rgba(255,250,242,.92);border-radius:3px;transform:rotate(-5deg)}
+    .brand-mark:after{content:"";position:absolute;right:7px;bottom:8px;width:9px;height:9px;background:var(--accent-3);border-radius:50%}
+    .nav-links{display:flex;align-items:center;gap:18px;font-size:14px;color:var(--muted)}
+    .nav-links a:hover{color:var(--ink)}
+    .nav-cta{padding:10px 15px;border:1px solid rgba(31,91,73,.22);border-radius:999px;background:#fffaf2;color:var(--accent);font-weight:700}
+    .mobile-toggle{display:none;border:0;background:transparent;font-size:25px;color:var(--ink)}
+
+    .section{max-width:var(--max);margin:0 auto;padding:78px 22px}
+    .hero{padding:78px 22px 64px;display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:48px}
+    .eyebrow{display:inline-flex;gap:9px;align-items:center;padding:9px 13px;border-radius:999px;background:rgba(255,250,242,.72);border:1px solid var(--line);color:var(--accent);font-size:13px;font-weight:800;margin-bottom:22px}
+    .eyebrow .dot{width:8px;height:8px;background:var(--accent-2);border-radius:50%;box-shadow:0 0 0 6px rgba(188,122,58,.13)}
+    h1,h2,h3,p{margin-top:0}
+    h1{font-size:clamp(44px,6vw,82px);line-height:.96;letter-spacing:-.065em;margin-bottom:24px}
+    .hero h1 em{font-family:var(--serif);font-weight:400;font-style:italic;color:var(--accent)}
+    .lead{font-size:20px;color:#47514c;max-width:650px;line-height:1.7;margin-bottom:30px}
+    .hero-actions{display:flex;flex-wrap:wrap;gap:13px;margin-bottom:30px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 19px;border-radius:999px;font-weight:800;border:1px solid transparent;cursor:pointer;transition:.2s ease}
+    .btn-primary{background:var(--accent);color:#fffaf2;box-shadow:0 16px 35px rgba(31,91,73,.22)}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 20px 45px rgba(31,91,73,.28)}
+    .btn-secondary{background:rgba(255,250,242,.76);border-color:var(--line);color:var(--ink)}
+    .hero-meta{display:flex;flex-wrap:wrap;gap:16px;color:var(--muted);font-size:14px}
+    .hero-meta span{display:flex;gap:8px;align-items:center}
+    .check{width:19px;height:19px;border-radius:50%;display:inline-grid;place-items:center;background:rgba(47,122,80,.12);color:var(--ok);font-size:12px;font-weight:900}
+
+    .device{
+      border-radius:34px;padding:13px;background:linear-gradient(160deg,rgba(255,255,255,.65),rgba(255,250,242,.22));
+      border:1px solid rgba(255,255,255,.6);box-shadow:var(--shadow);position:relative;
+    }
+    .device:before{content:"";position:absolute;inset:-1px;border-radius:34px;background:linear-gradient(130deg,rgba(213,168,95,.52),rgba(31,91,73,.16),transparent);z-index:-1;filter:blur(1px)}
+    .app{
+      min-height:560px;border-radius:24px;overflow:hidden;background:#fffdf8;border:1px solid rgba(22,34,31,.08);
+      display:grid;grid-template-columns:158px 1fr;
+    }
+    .side{background:#14251f;color:#f8efe2;padding:20px 15px}
+    .side-logo{font-weight:900;letter-spacing:-.03em;margin-bottom:24px;display:flex;align-items:center;gap:9px}
+    .side-logo i{width:24px;height:24px;border-radius:8px;background:var(--accent-3);display:block}
+    .side-nav{display:grid;gap:9px;font-size:12px;color:rgba(248,239,226,.67)}
+    .side-nav div{padding:10px 9px;border-radius:12px}
+    .side-nav .active{background:rgba(255,250,242,.12);color:#fffaf2}
+    .main-ui{padding:20px;background:linear-gradient(180deg,#fffdf8,#f9f2e8)}
+    .top-ui{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .top-ui h3{margin:0;font-size:19px;letter-spacing:-.03em}
+    .pill{font-size:11px;font-weight:800;padding:7px 9px;border-radius:999px;background:#ecf5ef;color:var(--ok);border:1px solid rgba(47,122,80,.14)}
+    .ui-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+    .ui-card{background:#fffaf2;border:1px solid rgba(22,34,31,.08);border-radius:18px;padding:15px;box-shadow:0 9px 24px rgba(41,32,19,.04)}
+    .ui-label{font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px}
+    .ui-num{font-size:28px;font-weight:900;letter-spacing:-.05em}
+    .task-list{display:grid;gap:9px}
+    .task{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;background:rgba(246,241,233,.78);border:1px solid rgba(22,34,31,.06)}
+    .task b{font-size:13px;display:block;margin-bottom:2px}
+    .task small{color:var(--muted);display:block;line-height:1.35}
+    .status-dot{width:9px;height:9px;border-radius:50%;background:var(--accent-2);margin-top:6px;flex:0 0 auto}
+    .status-dot.green{background:var(--ok)}
+    .status-dot.red{background:var(--danger)}
+    .ai-box{background:#172922;color:#fffaf2;border-radius:20px;padding:17px;margin-top:12px;position:relative;overflow:hidden}
+    .ai-box:after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(213,168,95,.16)}
+    .ai-box .spark{font-size:12px;color:#d7c5a8;font-weight:800;margin-bottom:8px}
+    .ai-box p{font-size:13px;color:rgba(255,250,242,.82);margin:0}
+
+    .section-head{display:flex;align-items:end;justify-content:space-between;gap:28px;margin-bottom:30px}
+    .section-head h2{font-size:clamp(34px,4vw,58px);line-height:1.02;letter-spacing:-.055em;margin:0;max-width:760px}
+    .section-head p{color:var(--muted);max-width:365px;margin:0}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+    .grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:22px}
+    .card{background:rgba(255,250,242,.78);border:1px solid var(--line);border-radius:var(--radius);padding:27px;box-shadow:0 16px 48px rgba(41,32,19,.06)}
+    .card h3{font-size:22px;letter-spacing:-.035em;margin-bottom:12px}
+    .card p{color:var(--muted);margin-bottom:0}
+    .icon{width:45px;height:45px;border-radius:15px;background:rgba(31,91,73,.1);display:grid;place-items:center;color:var(--accent);font-weight:900;margin-bottom:18px;font-size:20px}
+    .icon.gold{background:rgba(213,168,95,.16);color:var(--accent-2)}
+    .icon.red{background:rgba(168,71,54,.1);color:var(--danger)}
+
+    .problem{background:#14251f;color:#fffaf2;margin:40px 0;border-radius:42px;max-width:calc(var(--max) + 44px);padding:0;overflow:hidden}
+    .problem .section{padding-top:70px;padding-bottom:70px}
+    .problem .section-head p,.problem .card p{color:rgba(255,250,242,.66)}
+    .problem .card{background:rgba(255,250,242,.08);border-color:rgba(255,250,242,.12);box-shadow:none}
+    .problem h2,.problem h3{color:#fffaf2}
+    .quote{font-family:var(--serif);font-size:28px;line-height:1.4;color:#f6ddae;margin:0}
+    .quote-card{grid-column:span 2;background:linear-gradient(135deg,rgba(213,168,95,.15),rgba(255,250,242,.06))!important}
+
+    .flow{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;counter-reset:step}
+    .flow-step{position:relative;background:#fffaf2;border:1px solid var(--line);border-radius:22px;padding:19px;min-height:185px}
+    .flow-step:before{counter-increment:step;content:"0" counter(step);display:inline-grid;place-items:center;width:35px;height:35px;border-radius:50%;background:var(--accent);color:#fffaf2;font-weight:900;font-size:12px;margin-bottom:14px}
+    .flow-step h3{font-size:17px;margin-bottom:8px;letter-spacing:-.03em}
+    .flow-step p{font-size:14px;color:var(--muted);margin:0}
+
+    .mock-section{display:grid;grid-template-columns:.92fr 1.08fr;gap:28px;align-items:stretch}
+    .screen-list{display:grid;gap:12px}
+    .screen-btn{border:1px solid var(--line);background:rgba(255,250,242,.72);border-radius:18px;padding:18px;text-align:left;cursor:pointer;transition:.2s;font:inherit;color:inherit}
+    .screen-btn:hover,.screen-btn.active{border-color:rgba(31,91,73,.35);background:#fffaf2;transform:translateY(-1px)}
+    .screen-btn b{display:block;font-size:17px;margin-bottom:4px;letter-spacing:-.02em}
+    .screen-btn span{font-size:14px;color:var(--muted)}
+    .screen-preview{background:#fffaf2;border:1px solid var(--line);border-radius:34px;padding:22px;box-shadow:var(--shadow)}
+    .browser-bar{display:flex;gap:7px;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:18px}
+    .browser-bar span{width:11px;height:11px;border-radius:50%;background:#e6c7a2}
+    .browser-bar span:nth-child(2){background:#d7b26d}.browser-bar span:nth-child(3){background:#86a795}
+    .preview-title{font-size:22px;font-weight:900;letter-spacing:-.04em;margin-bottom:13px}
+    .preview-content{min-height:330px;border-radius:22px;background:linear-gradient(180deg,#fffdf8,#f3eadc);border:1px solid rgba(22,34,31,.08);padding:18px}
+    .deadline-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fffaf2;border:1px solid rgba(22,34,31,.08);border-radius:15px;padding:13px;margin-bottom:10px}
+    .deadline-row b{font-size:14px}.deadline-row small{display:block;color:var(--muted)}
+    .tag{font-size:11px;font-weight:900;border-radius:999px;padding:6px 8px;background:rgba(188,122,58,.14);color:#8f5526;white-space:nowrap}
+    .tag.green{background:rgba(47,122,80,.12);color:var(--ok)}
+    .tag.red{background:rgba(168,71,54,.12);color:var(--danger)}
+    .doc-card{border:1px dashed rgba(31,91,73,.35);border-radius:20px;padding:24px;text-align:center;background:rgba(31,91,73,.05);margin-bottom:14px}
+    .doc-card strong{display:block;font-size:18px;margin-bottom:6px}.doc-card span{color:var(--muted);font-size:14px}
+    .draft-card{background:#172922;color:#fffaf2;border-radius:20px;padding:18px;margin-bottom:12px}
+    .draft-card small{color:#d7c5a8;font-weight:800}.draft-card p{color:rgba(255,250,242,.83);font-size:14px;margin:8px 0 0}
+
+    .split-panel{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    .panel{border-radius:28px;padding:28px;background:#fffaf2;border:1px solid var(--line)}
+    .panel.dark{background:#14251f;color:#fffaf2}
+    .panel.dark p,.panel.dark li{color:rgba(255,250,242,.72)}
+    .panel h3{font-size:27px;letter-spacing:-.04em;margin-bottom:16px}
+    .plain-list{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+    .plain-list li{display:flex;gap:10px;color:var(--muted)}
+    .plain-list li:before{content:"✓";color:var(--ok);font-weight:900;flex:0 0 auto}
+    .panel.dark .plain-list li:before{color:#d5a85f}
+
+    .timeline{display:grid;gap:15px;position:relative}
+    .timeline:before{content:"";position:absolute;left:19px;top:12px;bottom:12px;width:1px;background:var(--line)}
+    .time-item{display:grid;grid-template-columns:40px 1fr;gap:15px;position:relative}
+    .time-item .bubble{width:40px;height:40px;border-radius:50%;background:#fffaf2;border:1px solid var(--line);display:grid;place-items:center;font-weight:900;color:var(--accent);z-index:1}
+    .time-box{background:#fffaf2;border:1px solid var(--line);border-radius:22px;padding:19px}
+    .time-box h3{font-size:19px;margin-bottom:5px}.time-box p{color:var(--muted);margin:0}
+
+    .persona-wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+    .persona{background:#fffaf2;border:1px solid var(--line);border-radius:24px;padding:22px}
+    .avatar{width:50px;height:50px;border-radius:18px;background:linear-gradient(135deg,rgba(31,91,73,.9),rgba(213,168,95,.9));margin-bottom:14px;display:grid;place-items:center;color:#fffaf2;font-weight:900}
+    .persona h3{font-size:18px;margin-bottom:6px}.persona p{font-size:14px;color:var(--muted);margin:0}
+
+    .cta{max-width:var(--max);margin:40px auto 90px;padding:0 22px}
+    .cta-box{border-radius:42px;background:linear-gradient(135deg,#14251f,#244d40);color:#fffaf2;padding:54px;display:grid;grid-template-columns:1fr auto;gap:22px;align-items:center;box-shadow:var(--shadow);position:relative;overflow:hidden}
+    .cta-box:after{content:"";position:absolute;right:-130px;top:-130px;width:360px;height:360px;border-radius:50%;background:rgba(213,168,95,.14)}
+    .cta-box h2{font-size:clamp(32px,4vw,54px);line-height:1.02;letter-spacing:-.05em;margin-bottom:12px;position:relative;z-index:1}
+    .cta-box p{color:rgba(255,250,242,.72);font-size:18px;margin:0;max-width:700px;position:relative;z-index:1}
+    .cta-box .btn{position:relative;z-index:1;background:#fffaf2;color:#14251f}
+
+    footer{border-top:1px solid var(--line);padding:30px 22px;color:var(--muted);font-size:14px}
+    footer .inner{max-width:var(--max);margin:0 auto;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+
+    @media(max-width:1020px){
+      .hero,.mock-section,.split-panel{grid-template-columns:1fr}
+      .grid-3{grid-template-columns:1fr 1fr}
+      .flow{grid-template-columns:repeat(3,1fr)}
+      .persona-wrap{grid-template-columns:repeat(2,1fr)}
+      .quote-card{grid-column:span 1}
+      .cta-box{grid-template-columns:1fr}
+    }
+    @media(max-width:720px){
+      .nav-links{display:none;position:absolute;left:16px;right:16px;top:68px;flex-direction:column;align-items:flex-start;background:#fffaf2;border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:var(--shadow)}
+      .nav-links.open{display:flex}
+      .mobile-toggle{display:block}
+      .hero{padding-top:48px}
+      .section{padding:54px 18px}
+      .section-head{display:block}.section-head p{margin-top:14px}
+      .grid-3,.grid-2,.flow,.persona-wrap{grid-template-columns:1fr}
+      .app{grid-template-columns:1fr}.side{display:none}.device{padding:8px}.main-ui{padding:14px}.ui-grid{grid-template-columns:1fr}.app{min-height:auto}
+      h1{font-size:46px}.lead{font-size:17px}
+      .cta-box{padding:34px 24px;border-radius:30px}
+      .problem{border-radius:30px}
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top" aria-label="PatentFlow TR Ana Sayfa">
+        <span class="brand-mark"></span>
+        <span>PatentFlow TR</span>
+      </a>
+      <button class="mobile-toggle" id="mobileToggle" aria-label="Menüyü aç">☰</button>
+      <div class="nav-links" id="navLinks">
+        <a href="#neden">Neden?</a>
+        <a href="#kullanim">Nasıl Kullanılır?</a>
+        <a href="#ekranlar">Ekranlar</a>
+        <a href="#marksoft">Marksoft ile</a>
+        <a href="#yolharitasi">Yol Haritası</a>
+        <a class="nav-cta" href="#demo">Demo Akışı</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="top">
+    <section class="section hero">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Türkiye’de patent operasyonları için AI destekli çalışma alanı</div>
+        <h1>Patent dosyalarını <em>daha hızlı</em>, daha anlaşılır ve daha kontrollü yönetin.</h1>
+        <p class="lead">PatentFlow TR; Marksoft, EPATS, e-posta, Word dosyaları ve yapay zekâ arasında bölünen günlük işi tek bir sade ekranda toplar. Amaç, sistemi karmaşıklaştırmak değil; patent ekibinin her gün yaptığı işi daha akıcı hale getirmektir.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#kullanim">Kullanım Akışını Gör</a>
+          <a class="btn btn-secondary" href="#ekranlar">Referans Ekranlara Bak</a>
+        </div>
+        <div class="hero-meta">
+          <span><i class="check">✓</i> Marksoft yerine geçmek zorunda değil</span>
+          <span><i class="check">✓</i> İnsan onayı olmadan hukuki çıktı göndermez</span>
+          <span><i class="check">✓</i> Türkçe ve İngilizce çalışma destekler</span>
+        </div>
+      </div>
+
+      <div class="device" aria-label="PatentFlow TR uygulama önizleme">
+        <div class="app">
+          <aside class="side">
+            <div class="side-logo"><i></i>PatentFlow</div>
+            <div class="side-nav">
+              <div class="active">Bugünkü İşler</div>
+              <div>Patent Dosyaları</div>
+              <div>Belgeler</div>
+              <div>AI Taslak Studio</div>
+              <div>Süreler</div>
+              <div>Müvekkil Portalı</div>
+            </div>
+          </aside>
+          <section class="main-ui">
+            <div class="top-ui">
+              <h3>Bugünkü IP Masası</h3>
+              <span class="pill">12 dosya kontrol edildi</span>
+            </div>
+            <div class="ui-grid">
+              <div class="ui-card"><div class="ui-label">Acil Süre</div><div class="ui-num">4</div></div>
+              <div class="ui-card"><div class="ui-label">Müvekkil Bekleyen</div><div class="ui-num">9</div></div>
+              <div class="ui-card"><div class="ui-label">AI Taslak</div><div class="ui-num">6</div></div>
+              <div class="ui-card"><div class="ui-label">Risk Uyarısı</div><div class="ui-num">2</div></div>
+            </div>
+            <div class="ui-card">
+              <div class="ui-label">Öncelikli İşler</div>
+              <div class="task-list">
+                <div class="task"><span class="status-dot red"></span><div><b>TR2026/10421 — İnceleme talebi</b><small>3 gün içinde aksiyon gerekli. Müvekkil onayı bekleniyor.</small></div></div>
+                <div class="task"><span class="status-dot"></span><div><b>Resmi yazı okundu</b><small>Sistem, cevap süresi ve gerekli evrakları çıkardı.</small></div></div>
+                <div class="task"><span class="status-dot green"></span><div><b>Müvekkil e-postası hazır</b><small>AI taslağı onay için bekliyor.</small></div></div>
+              </div>
+            </div>
+            <div class="ai-box">
+              <div class="spark">AI önerisi</div>
+              <p>Bu dosyada cevap taslağı hazırlanabilir. Eksik bilgi: teknik farkların müvekkil tarafından teyidi.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="problem" id="neden">
+      <div class="section">
+        <div class="section-head">
+          <h2>Bugünkü problem teknoloji eksikliği değil, işin parçalanmış olması.</h2>
+          <p>Patent ekipleri çoğu zaman aynı dosya için farklı ekranlar, farklı araçlar ve farklı belgeler arasında gidip gelir.</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <div class="icon gold">1</div>
+            <h3>Operasyon Marksoft’ta</h3>
+            <p>Dosya kayıtları, müşteri bilgisi, raporlar ve süreç takibi mevcut sistemde tutulur.</p>
+          </div>
+          <div class="card">
+            <div class="icon gold">2</div>
+            <h3>Yazışma e-postada</h3>
+            <p>Müvekkil onayları, ek belgeler ve günlük iletişim farklı kanallara dağılır.</p>
+          </div>
+          <div class="card">
+            <div class="icon gold">3</div>
+            <h3>Yapay zekâ dışarıda</h3>
+            <p>Kullanıcı, daha hızlı olduğu için ChatGPT benzeri araçlarda taslak ve açıklama hazırlar.</p>
+          </div>
+          <div class="card quote-card">
+            <p class="quote">“İhtiyaç, sadece yeni bir program değil; operasyon ile yapay zekâ arasında daha pratik bir köprü.”</p>
+          </div>
+          <div class="card">
+            <div class="icon red">!</div>
+            <h3>Asıl risk: kontrol</h3>
+            <p>Süreler, resmi yazılar ve hukuki taslaklar aynı yerde görülmediğinde ekip daha fazla manuel kontrol yapmak zorunda kalır.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>PatentFlow TR ne yapar?</h2>
+        <p>Günlük patent operasyonunu daha görünür, daha hızlı ve daha az yorucu hale getirir.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="icon">📄</div>
+          <h3>Resmi yazıyı okur</h3>
+          <p>Yüklenen TÜRKPATENT yazısı, bildirim, rapor veya müvekkil evrakından önemli bilgileri çıkarır.</p>
+        </div>
+        <div class="card">
+          <div class="icon">⏱</div>
+          <h3>Aksiyonu ve süreyi gösterir</h3>
+          <p>Dosyada ne yapılması gerektiğini, kimin sorumlu olduğunu ve hangi tarihe kadar tamamlanacağını netleştirir.</p>
+        </div>
+        <div class="card">
+          <div class="icon">✍️</div>
+          <h3>Taslak hazırlar</h3>
+          <p>Müvekkil e-postası, dilekçe, cevap özeti, teknik açıklama veya çeviri için ilk taslağı üretir.</p>
+        </div>
+        <div class="card">
+          <div class="icon gold">👁</div>
+          <h3>İnsan onayını korur</h3>
+          <p>AI çıktıları doğrudan gönderilmez. Ekip, taslağı kontrol eder, düzenler ve onaylar.</p>
+        </div>
+        <div class="card">
+          <div class="icon gold">🔗</div>
+          <h3>Marksoft ile birlikte çalışır</h3>
+          <p>İlk aşamada Marksoft’tan dışa aktarılan verilerle çalışabilir; ileride uygun görülürse senkronizasyon kurulabilir.</p>
+        </div>
+        <div class="card">
+          <div class="icon gold">💬</div>
+          <h3>Müvekkile sade anlatır</h3>
+          <p>Teknik ve hukuki süreci, müvekkilin anlayacağı netlikte açıklayan bilgilendirme metinleri hazırlar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="kullanim">
+      <div class="section-head">
+        <h2>Sistemi günlük işte nasıl kullanır?</h2>
+        <p>Akış, patent operasyon uzmanının gün içindeki doğal çalışma düzenine göre tasarlanır.</p>
+      </div>
+      <div class="flow">
+        <div class="flow-step"><h3>Güne panodan başlar</h3><p>Acil süreler, bekleyen müvekkil onayları ve riskli dosyalar ilk ekranda görünür.</p></div>
+        <div class="flow-step"><h3>Dosyayı açar</h3><p>Patent dosyasının durumu, evrakları, geçmiş yazışmaları ve sıradaki işlem tek sayfada toplanır.</p></div>
+        <div class="flow-step"><h3>Belge yükler</h3><p>Resmi yazı, rapor, e-posta veya müvekkil belgesi sisteme bırakılır.</p></div>
+        <div class="flow-step"><h3>Sistem okur</h3><p>Başvuru numarası, tarih, süre, gerekli işlem ve eksik bilgiler ayrıştırılır.</p></div>
+        <div class="flow-step"><h3>AI taslak hazırlar</h3><p>Kullanıcı dilekçe, e-posta, özet, çeviri veya savunma taslağı seçer.</p></div>
+        <div class="flow-step"><h3>Kontrol edip gönderir</h3><p>Uzman son kontrolü yapar; çıktı Word, PDF veya e-posta taslağı olarak alınır.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="ekranlar">
+      <div class="section-head">
+        <h2>Referans ekran yapısı</h2>
+        <p>Bu bölüm, ilk Figma/prototip çalışmasına yön verecek müşteri dostu ekran kurgusunu gösterir.</p>
+      </div>
+      <div class="mock-section">
+        <div class="screen-list">
+          <button class="screen-btn active" data-screen="dashboard"><b>Bugünkü IP Masası</b><span>Günlük işlerin ve risklerin tek bakışta görüldüğü ana ekran.</span></button>
+          <button class="screen-btn" data-screen="matter"><b>Patent Dosyası</b><span>Bir dosyanın tüm hikâyesi: durum, belgeler, süreler, notlar ve AI özeti.</span></button>
+          <button class="screen-btn" data-screen="upload"><b>Belge Okuma</b><span>Resmi yazı veya rapor yüklendiğinde sistemin çıkardığı aksiyonlar.</span></button>
+          <button class="screen-btn" data-screen="draft"><b>AI Taslak Studio</b><span>Dilekçe, e-posta, özet, çeviri ve savunma taslakları.</span></button>
+          <button class="screen-btn" data-screen="client"><b>Müvekkil Görünümü</b><span>Müvekkilin kendi portföyünü ve bekleyen aksiyonları sade şekilde görmesi.</span></button>
+        </div>
+        <div class="screen-preview">
+          <div class="browser-bar"><span></span><span></span><span></span></div>
+          <div class="preview-title" id="previewTitle">Bugünkü IP Masası</div>
+          <div class="preview-content" id="previewContent"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="marksoft">
+      <div class="section-head">
+        <h2>Marksoft ile rekabet etmek yerine, ilk aşamada onu tamamlar.</h2>
+        <p>Bu yaklaşım daha düşük riskli, daha hızlı test edilebilir ve müşteri alışkanlıklarına daha uyumludur.</p>
+      </div>
+      <div class="split-panel">
+        <div class="panel">
+          <h3>Marksoft’un rolü</h3>
+          <ul class="plain-list">
+            <li>Mevcut dosya ve müşteri kayıtlarının ana operasyon merkezi olabilir.</li>
+            <li>Muhasebe, geçmiş kayıtlar ve mevcut raporlar orada kalabilir.</li>
+            <li>Kullanıcı alışkanlıkları tamamen kırılmadan yeni sistem denenebilir.</li>
+            <li>İlk aşamada Excel/CSV çıktılarıyla veri aktarımı yapılabilir.</li>
+          </ul>
+        </div>
+        <div class="panel dark">
+          <h3>PatentFlow TR’nin rolü</h3>
+          <ul class="plain-list">
+            <li>AI destekli yazım, özetleme, çeviri ve doküman okuma alanı olur.</li>
+            <li>Günlük süre ve aksiyon kontrolünü daha görünür hale getirir.</li>
+            <li>Resmi yazıları operasyonel görevlere dönüştürür.</li>
+            <li>Müvekkile daha hızlı ve daha profesyonel bilgilendirme sağlar.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Kim nasıl faydalanır?</h2>
+        <p>Sistem yalnızca bir kişiye değil; dosya üzerinde çalışan tüm ekibe farklı değer sağlar.</p>
+      </div>
+      <div class="persona-wrap">
+        <div class="persona"><div class="avatar">PO</div><h3>Patent Operasyon Uzmanı</h3><p>Günlük süreleri, evrakları, müvekkil bekleyen işleri ve taslakları daha hızlı yönetir.</p></div>
+        <div class="persona"><div class="avatar">PV</div><h3>Patent Vekili</h3><p>AI taslaklarını hukuki ve teknik açıdan kontrol ederek daha kaliteli çıktı üretir.</p></div>
+        <div class="persona"><div class="avatar">Y</div><h3>Yönetici / Partner</h3><p>Dosya riski, ekip yükü ve bekleyen işler hakkında daha net görünürlük kazanır.</p></div>
+        <div class="persona"><div class="avatar">M</div><h3>Müvekkil</h3><p>Dosya durumunu ve kendisinden beklenen aksiyonları sade bir portal üzerinden takip eder.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="yolharitasi">
+      <div class="section-head">
+        <h2>Önerilen geliştirme yolu</h2>
+        <p>Önce en çok tekrar eden ve en hızlı değer yaratacak kullanım senaryoları prototiplenir.</p>
+      </div>
+      <div class="timeline">
+        <div class="time-item"><div class="bubble">1</div><div class="time-box"><h3>Keşif ve örnek dosyalar</h3><p>Anonim patent dosyaları, resmi yazılar, dilekçe örnekleri, e-posta örnekleri ve Marksoft ekran görüntüleri toplanır.</p></div></div>
+        <div class="time-item"><div class="bubble">2</div><div class="time-box"><h3>İlk tasarım prototipi</h3><p>Bugünkü IP Masası, Patent Dosyası, Belge Okuma ve AI Taslak Studio ekranları görsel olarak hazırlanır.</p></div></div>
+        <div class="time-item"><div class="bubble">3</div><div class="time-box"><h3>Çalışan MVP</h3><p>CSV/Excel içe aktarma, belge yükleme, temel süre/aksiyon çıkarma ve AI taslak üretimi geliştirilir.</p></div></div>
+        <div class="time-item"><div class="bubble">4</div><div class="time-box"><h3>Pilot kullanım</h3><p>Gerçek ekip, sınırlı sayıda anonim veya düşük riskli dosya ile sistemi dener; çıktılar ölçülür.</p></div></div>
+        <div class="time-item"><div class="bubble">5</div><div class="time-box"><h3>Genişletme</h3><p>Marksoft entegrasyonu, müvekkil portalı, gelişmiş raporlama ve daha kapsamlı AI şablonları eklenir.</p></div></div>
+      </div>
+    </section>
+
+    <section class="cta" id="demo">
+      <div class="cta-box">
+        <div>
+          <h2>İlk demo için hedef: kullanıcıya “bu benim işimi hızlandırır” dedirtmek.</h2>
+          <p>Demo; bir resmi yazının sisteme yüklenmesi, aksiyon ve sürenin çıkarılması, müvekkil e-postası ve cevap taslağının hazırlanması üzerinden anlatılmalıdır.</p>
+        </div>
+        <a class="btn" href="#ekranlar">Ekranları tekrar gör</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="inner">
+      <div><strong>PatentFlow TR</strong> — Referans tasarım websitesi</div>
+      <div>Hazırlık amacı: müşteri sunumu, kapsam netleştirme ve prototip yönlendirme.</div>
+    </div>
+  </footer>
+
+  <script>
+    const navToggle = document.getElementById('mobileToggle');
+    const navLinks = document.getElementById('navLinks');
+    navToggle.addEventListener('click', () => navLinks.classList.toggle('open'));
+    navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => navLinks.classList.remove('open')));
+
+    const screens = {
+      dashboard: {
+        title: 'Bugünkü IP Masası',
+        html: `
+          <div class="ui-grid">
+            <div class="ui-card"><div class="ui-label">Acil Süre</div><div class="ui-num">4</div></div>
+            <div class="ui-card"><div class="ui-label">Müvekkil Bekleyen</div><div class="ui-num">9</div></div>
+          </div>
+          <div class="deadline-row"><div><b>TR2026/10421</b><small>İnceleme talebi için son 3 gün</small></div><span class="tag red">Acil</span></div>
+          <div class="deadline-row"><div><b>TR2025/88402</b><small>Yıllık ücret kontrolü</small></div><span class="tag">Takip</span></div>
+          <div class="deadline-row"><div><b>TR2024/44117</b><small>Müvekkil teknik açıklama bekleniyor</small></div><span class="tag green">Beklemede</span></div>
+          <div class="draft-card"><small>AI önerisi</small><p>İlk dosya için müvekkil onay e-postası ve cevap taslağı hazırlanabilir.</p></div>
+        `
+      },
+      matter: {
+        title: 'Patent Dosyası',
+        html: `
+          <div class="deadline-row"><div><b>Dosya Özeti</b><small>Başvuru sahibi, buluş başlığı, vekil, durum ve sıradaki işlem.</small></div><span class="tag green">Aktif</span></div>
+          <div class="deadline-row"><div><b>Zaman Çizelgesi</b><small>Başvuru, araştırma, inceleme, resmi yazılar ve verilen cevaplar.</small></div><span class="tag">Gör</span></div>
+          <div class="deadline-row"><div><b>Belgeler</b><small>Tarifname, istemler, özet, çizimler, resmi yazılar, ücret dekontları.</small></div><span class="tag">12 belge</span></div>
+          <div class="draft-card"><small>AI dosya özeti</small><p>Dosya inceleme aşamasında. En yakın aksiyon, müvekkilden teknik farkların teyidinin alınması.</p></div>
+        `
+      },
+      upload: {
+        title: 'Belge Okuma',
+        html: `
+          <div class="doc-card"><strong>Resmi yazıyı buraya bırakın</strong><span>PDF, Word veya e-posta içeriği desteklenebilir.</span></div>
+          <div class="deadline-row"><div><b>Çıkarılan bilgi</b><small>Başvuru no: TR2026/10421</small></div><span class="tag green">Bulundu</span></div>
+          <div class="deadline-row"><div><b>Gerekli aksiyon</b><small>İnceleme talebi hazırlanmalı ve ücret kontrol edilmeli.</small></div><span class="tag red">Aksiyon</span></div>
+          <div class="deadline-row"><div><b>Eksik bilgi</b><small>Müvekkil teknik açıklaması bekleniyor.</small></div><span class="tag">Eksik</span></div>
+        `
+      },
+      draft: {
+        title: 'AI Taslak Studio',
+        html: `
+          <div class="draft-card"><small>Seçilen görev</small><p>Bu resmi yazıya göre müvekkile sade ve profesyonel bir bilgilendirme e-postası hazırla.</p></div>
+          <div class="deadline-row"><div><b>Dilekçe taslağı</b><small>Hukuki formatta, düzenlenebilir metin.</small></div><span class="tag">Oluştur</span></div>
+          <div class="deadline-row"><div><b>Müvekkil e-postası</b><small>Daha sade, anlaşılır ve aksiyon odaklı metin.</small></div><span class="tag green">Hazır</span></div>
+          <div class="deadline-row"><div><b>Teknik özet</b><small>Dosyadaki farkları madde madde açıklar.</small></div><span class="tag">Taslak</span></div>
+        `
+      },
+      client: {
+        title: 'Müvekkil Görünümü',
+        html: `
+          <div class="deadline-row"><div><b>Portföy Durumu</b><small>Aktif patentler, bekleyen başvurular, yaklaşan kararlar.</small></div><span class="tag green">Güncel</span></div>
+          <div class="deadline-row"><div><b>Sizden beklenen</b><small>Teknik açıklama ve ödeme onayı gerekiyor.</small></div><span class="tag red">Onay</span></div>
+          <div class="deadline-row"><div><b>Belgeler</b><small>Onaylı başvuru evrakları ve resmi yazılar.</small></div><span class="tag">İndir</span></div>
+          <div class="draft-card"><small>Müvekkil dostu açıklama</small><p>Dosyanız inceleme aşamasına geçebilmek için son onayınızı beklemektedir.</p></div>
+        `
+      }
+    };
+
+    const buttons = document.querySelectorAll('.screen-btn');
+    const title = document.getElementById('previewTitle');
+    const content = document.getElementById('previewContent');
+    function setScreen(key){
+      title.textContent = screens[key].title;
+      content.innerHTML = screens[key].html;
+      buttons.forEach(b => b.classList.toggle('active', b.dataset.screen === key));
+    }
+    buttons.forEach(btn => btn.addEventListener('click', () => setScreen(btn.dataset.screen)));
+    setScreen('dashboard');
+  </script>
+</body>
+</html>

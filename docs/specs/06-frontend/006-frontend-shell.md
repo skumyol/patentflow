@@ -31,12 +31,12 @@ An authenticated app shell to build the actual workflows (007) inside.
 
 ## Acceptance criteria
 
-- [ ] Visiting `/dashboard` or `/files/:id` without a token redirects to
+- [x] Visiting `/dashboard` or `/files/:id` without a token redirects to
       `/login`
-- [ ] Successful login stores the token, populates `AuthContext`, redirects
+- [x] Successful login stores the token, populates `AuthContext`, redirects
       to `/dashboard`
-- [ ] Any `401` from the API clears auth state and redirects to `/login`
-- [ ] `pnpm build` and `tsc --noEmit` pass clean
+- [x] Any `401` from the API clears auth state and redirects to `/login`
+- [x] `pnpm build` and `tsc --noEmit` pass clean
 
 ## Test plan
 

@@ -1,0 +1,18 @@
+{
+  "project": "PatentFlow TR",
+  "created": "2026-07-18",
+  "type": "spec-driven-development-scaffold",
+  "mvp": "Patent Operations + AI Drafting Workspace",
+  "modules": [
+    "01_foundation",
+    "02_matters",
+    "03_documents",
+    "04_deadlines",
+    "05_ai_draft_studio",
+    "06_client_portal",
+    "07_reporting",
+    "08_integrations",
+    "09_future_patent_intelligence"
+  ],
+  "note": "Markdown specs only; no production code."
+}

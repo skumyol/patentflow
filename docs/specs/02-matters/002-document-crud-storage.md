@@ -41,12 +41,12 @@ class LocalDiskStorage(Storage):
 
 ## Acceptance criteria
 
-- [ ] Disallowed content-type or oversized upload is rejected before
+- [x] Disallowed content-type or oversized upload is rejected before
       anything is written to disk or the DB
-- [ ] Valid upload creates a `documents` row and enqueues the OCR task
-- [ ] A user from firm A gets 404 (not another firm's data, not a 403 that
+- [x] Valid upload creates a `documents` row and enqueues the OCR task
+- [x] A user from firm A gets 404 (not another firm's data, not a 403 that
       confirms the record exists) for firm B's `patent_files`/`documents`
-- [ ] `LocalDiskStorage` round-trips save→get→delete correctly
+- [x] `LocalDiskStorage` round-trips save→get→delete correctly
 
 ## Test plan
 

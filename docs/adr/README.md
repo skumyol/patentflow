@@ -20,3 +20,13 @@ need to guess whether a decision is still current, they check the trigger.
 - [0002 — Task queue: Procrastinate](0002-task-queue-procrastinate.md)
 - [0003 — MVP deployment: VPS, not Kubernetes](0003-mvp-deployment-vps-not-k8s.md)
 - [0004 — Tenant isolation via Postgres RLS](0004-tenant-isolation-row-level-security.md)
+- [0005 — Merge spec repo into the implementation repo](0005-merge-spec-repo-into-implementation.md)
+
+### Imported from the spec repo (`ADR-NNN-` naming)
+
+These came from `patentflow-tr-spec-driven-repo` during the merge (ADR
+0005) and keep their original names to preserve provenance.
+
+- [ADR-001 — Modular monolith](ADR-001-modular-monolith.md)
+- [ADR-002 — Human review for AI](ADR-002-human-review-for-ai.md)
+- [ADR-003 — CSV import before direct Marksoft integration](ADR-003-csv-import-before-direct-marksoft-integration.md)

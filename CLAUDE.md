@@ -24,17 +24,21 @@ Guidance for Claude Code (or any agent, junior or senior) working in this repo.
 ## Repo layout
 
 ```
-backend/    FastAPI service — empty until the first approved spec lands
-frontend/   React app — empty until the first approved spec lands
+backend/    FastAPI service
+frontend/   React app
 docs/
-  specs/    feature specs — write here first, always
+  specs/    feature specs — one file per feature, grouped into module subfolders
   adr/      architecture decision records
   architecture/  current target architecture (MVP-scoped, not aspirational)
+  product/  product brief, user roles, glossary
+  engineering/  service boundaries, API guidelines, UI architecture
+  research/ prototypes/  backlog/  design/
 ```
 
-This file will grow real "Commands" / "Module layout" sections once the first
-spec is implemented and there's an actual repo structure to describe. Don't
-pre-fill them with guesses.
+Specs live in `docs/specs/NN-module/NNN-short-name.md` (one file per
+feature, `NNN` numbered globally). See `docs/specs/README.md`. The spec
+repo that preceded this one has been folded in — see
+`docs/adr/0005-merge-spec-repo-into-implementation.md`.
 
 ## Ground rules that apply regardless of what the spec says
 

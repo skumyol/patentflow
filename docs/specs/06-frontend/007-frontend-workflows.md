@@ -33,13 +33,13 @@ processed, see extracted deadlines, request and read an AI draft.
 
 ## Acceptance criteria
 
-- [ ] Uploading a document shows it as `pending`, then flips to
+- [x] Uploading a document shows it as `pending`, then flips to
       `processed`/`failed` live when the backend task finishes — no manual
       refresh needed
-- [ ] Deadlines appear on the file detail page once extraction creates them
-- [ ] Requesting a draft shows a pending state, then the draft text once
+- [x] Deadlines appear on the file detail page once extraction creates them
+- [x] Requesting a draft shows a pending state, then the draft text once
       `draft_ready` fires
-- [ ] Failed OCR shows a visible failed state, not a silently stuck
+- [x] Failed OCR shows a visible failed state, not a silently stuck
       "pending" forever
 
 ## Test plan

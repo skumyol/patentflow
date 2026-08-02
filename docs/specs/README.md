@@ -8,6 +8,10 @@ doesn't exist as far as assignment goes.
 
 - **One file per feature or task**, `NNN-short-name.md`, using
   [`template.md`](template.md).
+- **Grouped into module subfolders** by area (`01-foundation/`,
+  `02-matters/`, …). The `NNN` numbering is global across the whole
+  `docs/specs/` tree, not per-folder — a new spec takes the next free
+  number.
 - **Approved before implementation starts.** "I'll figure it out while
   coding" is how scope drifts and interfaces end up inconsistent across
   features written by different people.
@@ -19,6 +23,24 @@ doesn't exist as far as assignment goes.
 - **State non-goals explicitly.** This is the main defense against a junior
   (or an agent) over-building: if the spec doesn't ask for it, it doesn't
   get built, and "doesn't get built" should be written down, not implied.
+
+## Layout
+
+```
+docs/specs/
+  01-foundation/      auth, workspace
+  02-matters/         matter/file CRUD
+  03-documents/       upload, OCR
+  04-deadlines/       extraction, deadlines
+  05-ai-drafts/       draft generation
+  06-frontend/        shell, workflows, brand
+  system/             cross-cutting (architecture, security, governance)
+  README.md  template.md
+```
+
+`system/` holds cross-cutting design (system overview, architecture,
+security/KVKK, AI governance, integration strategy, NFRs) that isn't a
+single feature spec. It's reference material, not build contracts.
 
 ## What happens without a spec
 

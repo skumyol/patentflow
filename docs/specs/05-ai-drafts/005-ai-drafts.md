@@ -44,11 +44,11 @@ query, or RLS denies everything silently.
 
 ## Acceptance criteria
 
-- [ ] Draft created and linked to the right `file_id`, `template_name`
+- [x] Draft created and linked to the right `file_id`, `template_name`
       stored, `token_usage` recorded
-- [ ] Unknown `template_name` fails clearly before any LLM call is made,
+- [x] Unknown `template_name` fails clearly before any LLM call is made,
       not partway through
-- [ ] No `ai_drafts.user_feedback` column exists — feedback is only ever
+- [x] No `ai_drafts.user_feedback` column exists — feedback is only ever
       written to `user_feedback`
 
 ## Test plan

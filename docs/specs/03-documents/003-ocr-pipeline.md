@@ -48,12 +48,12 @@ class Qwen35Encoder(VisionEncoder):
 
 ## Acceptance criteria
 
-- [ ] Successful call updates `ocr_text` and flips status to `processed`
-- [ ] API failure (bad key, timeout, non-2xx) flips status to `failed` with
+- [x] Successful call updates `ocr_text` and flips status to `processed`
+- [x] API failure (bad key, timeout, non-2xx) flips status to `failed` with
       a stored error message; worker keeps running
-- [ ] Missing API key produces the `ConfigurationError` message, not a stack
+- [x] Missing API key produces the `ConfigurationError` message, not a stack
       trace with no context
-- [ ] Retries happen per the `@app.task` retry config, not ad-hoc
+- [x] Retries happen per the `@app.task` retry config, not ad-hoc
 
 ## Test plan
 
