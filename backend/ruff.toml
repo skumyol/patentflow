@@ -1,0 +1,12 @@
+target-version = "py313"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "BLE", "DTZ"]
+ignore = [
+    "B008",  # Depends() in default args — standard FastAPI pattern
+    "E501",  # line too long — pre-existing code has long lines, not worth the churn
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["DTZ011"]  # date.today() is fine in tests
+"tests/integration/*" = ["BLE001"]  # broad except for DB availability check

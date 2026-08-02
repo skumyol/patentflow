@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+An ADR captures a decision that's expensive to reverse or affects more than
+one PR: choice of database, queue, deployment target, external provider, or
+a cross-cutting pattern (e.g. how tenant isolation is enforced). It is not
+for "I picked `httpx` over `requests`" — that's a normal code review call.
+
+Write one **before** the code, using [`template.md`](template.md). Number
+sequentially: `NNNN-short-title.md`.
+
+Every ADR states a **revisit trigger** — the concrete condition that means
+"come back and reconsider this," not a vague "later." That's what turns an
+ADR from a one-time opinion into something a junior can act on: they don't
+need to guess whether a decision is still current, they check the trigger.
+
+## Index
+
+- [0000 — Record architecture decisions](0000-record-architecture-decisions.md)
+- [0001 — OCR/VLM model selection](0001-ocr-vlm-model-selection.md)
+- [0002 — Task queue: Procrastinate](0002-task-queue-procrastinate.md)
+- [0003 — MVP deployment: VPS, not Kubernetes](0003-mvp-deployment-vps-not-k8s.md)
+- [0004 — Tenant isolation via Postgres RLS](0004-tenant-isolation-row-level-security.md)
