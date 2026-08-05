@@ -17,6 +17,10 @@ processed, see extracted deadlines, request and read an AI draft.
 
 ## Interface / contract
 
+The SPA is served by the backend under `/app` (ADR-0006), so the client-side
+route paths below are relative to that prefix — `/dashboard` is reached at
+`/app/dashboard`. The API paths are unchanged and stay at the URL root.
+
 - **Dashboard** (`/dashboard`): lists `GET /files`, "New file" action,
   upload entry point per file.
 - **Upload**: `POST /files/{id}/documents`, then the page opens (or reuses)

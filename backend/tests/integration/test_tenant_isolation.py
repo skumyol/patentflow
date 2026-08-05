@@ -9,13 +9,12 @@ Requires a running Postgres with RLS policies applied (via Alembic
 migrations). Skipped if the database is not available.
 """
 
-
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
-from app.models import Base, Firm, PatentFile, User
+from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
 
 
@@ -34,16 +33,50 @@ pytestmark = pytest.mark.skipif(
     reason="Postgres not available — RLS integration test requires a running database",
 )
 
+# Deletion order matters -- children before parents (no ON DELETE CASCADE
+# from patent_files/users up to firms).
+_TABLES_IN_DELETE_ORDER = (
+    "user_feedback",
+    "ai_drafts",
+    "deadlines",
+    "documents",
+    "patent_files",
+    "users",
+    "firms",
+)
+
 
 class TestTenantIsolation:
     """Verify RLS policies enforce firm-scoped access."""
 
     def setup_method(self):
+        # RLS-under-test queries go through the same restricted app role
+        # the real app uses (settings.database_url) -- this is the whole
+        # point: if the test connected as the migration/superuser role
+        # instead, RLS would silently not apply and the test would prove
+        # nothing (this exact mistake shipped once already -- see ADR-0004).
         self.engine = create_engine(settings.database_url, pool_pre_ping=True)
-        Base.metadata.create_all(self.engine)
+        # Seeding fixtures (two firms + their users in one go) and cleanup
+        # between tests both need to bypass RLS -- seeding writes rows for
+        # multiple tenants before any single app.firm_id makes sense, and
+        # cleanup must see/delete every firm's rows regardless of
+        # app.firm_id. That's an administrative operation, same as a real
+        # admin/seed script would need -- the superuser/migration role is
+        # the right tool for it, same as it's the wrong tool for the
+        # actual RLS-under-test queries below. (Metadata create_all/drop_all
+        # was tried here first and rejected: it doesn't know about RLS
+        # policies, which are raw SQL from the Alembic migration, so
+        # recreating tables that way silently drops the policies.)
+        self.admin_engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
+        self._clean_tables()
 
     def teardown_method(self):
-        Base.metadata.drop_all(self.engine)
+        self._clean_tables()
+
+    def _clean_tables(self):
+        with self.admin_engine.begin() as conn:
+            for table in _TABLES_IN_DELETE_ORDER:
+                conn.execute(text(f"DELETE FROM {table}"))
 
     def _create_firm_with_user(self, session, firm_name, email):
         firm = Firm(name=firm_name)
@@ -60,7 +93,14 @@ class TestTenantIsolation:
 
     def test_firm_a_cannot_see_firm_b_files(self):
         """Firm A's session should not see Firm B's patent files."""
-        session = Session(self.engine)
+        # Seed via the admin engine: this single session creates data for
+        # two different firms before either has an app.firm_id -- exactly
+        # the cross-tenant write the app itself must never do, but a
+        # legitimate thing for a seed/admin script.
+        # expire_on_commit=False: this test reads attributes (firm_a.id)
+        # after commit -- without it, SQLAlchemy expires them on commit and
+        # they'd need an active session to refresh, which we've closed.
+        session = Session(self.admin_engine, expire_on_commit=False)
 
         firm_a, user_a = self._create_firm_with_user(session, "Firm A", "a@test.com")
         firm_b, user_b = self._create_firm_with_user(session, "Firm B", "b@test.com")
@@ -79,17 +119,18 @@ class TestTenantIsolation:
         session.commit()
         session.close()
 
-        # Now query as Firm A
-        session_a = Session(self.engine)
-        session_a.execute(text(f"SET LOCAL app.firm_id = '{firm_a.id}'"))
+        # Now query as Firm A -- through the restricted app role, which is
+        # what actually proves RLS enforcement.
+        session_a = Session(self.engine, expire_on_commit=False)
+        session_a.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_a.id)})
         files = session_a.query(PatentFile).all()
         assert len(files) == 1
         assert files[0].title == "Firm A File"
         session_a.close()
 
         # Query as Firm B
-        session_b = Session(self.engine)
-        session_b.execute(text(f"SET LOCAL app.firm_id = '{firm_b.id}'"))
+        session_b = Session(self.engine, expire_on_commit=False)
+        session_b.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_b.id)})
         files = session_b.query(PatentFile).all()
         assert len(files) == 1
         assert files[0].title == "Firm B File"
@@ -97,7 +138,7 @@ class TestTenantIsolation:
 
     def test_no_firm_id_sees_nothing(self):
         """Without setting app.firm_id, RLS should deny all rows."""
-        session = Session(self.engine)
+        session = Session(self.admin_engine, expire_on_commit=False)
         firm, user = self._create_firm_with_user(session, "Isolated Firm", "iso@test.com")
         file = PatentFile(
             firm_id=firm.id,
@@ -108,7 +149,7 @@ class TestTenantIsolation:
         session.commit()
         session.close()
 
-        # Query without setting firm_id
+        # Query without setting firm_id -- through the restricted app role.
         session = Session(self.engine)
         files = session.query(PatentFile).all()
         assert len(files) == 0
@@ -116,7 +157,7 @@ class TestTenantIsolation:
 
     def test_tokens_carry_correct_firm_id(self):
         """JWT tokens from different firms should carry different firm_ids."""
-        session = Session(self.engine)
+        session = Session(self.admin_engine, expire_on_commit=False)
         firm_a, user_a = self._create_firm_with_user(session, "Token Firm A", "ta@test.com")
         firm_b, user_b = self._create_firm_with_user(session, "Token Firm B", "tb@test.com")
         session.commit()

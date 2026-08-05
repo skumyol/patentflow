@@ -53,38 +53,39 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+def _send_notify(payload: dict) -> None:
+    """pg_notify() is an ordinary function, so its arguments are real bind
+    parameters -- unlike the bare `NOTIFY channel, 'literal'` command, which
+    only accepts a string literal and would need the payload interpolated
+    into the SQL text directly. A payload containing a quote character (an
+    error message, a filename) would have broken that syntax at best and
+    been an injection point at worst."""
+    import psycopg
+
+    conn = psycopg.connect(settings.procrastinate_database_url)
+    try:
+        conn.autocommit = True
+        conn.execute("SELECT pg_notify(%s, %s)", ("patentflow_events", json.dumps(payload)))
+    finally:
+        conn.close()
+
+
 def notify_document_processed(firm_id: str, document_id: str, processed_status: str) -> None:
     """Called from a Procrastinate task (sync context) to push a
     notification via Postgres NOTIFY. The listener loop in main.py
     picks it up and forwards to WebSocket clients."""
-    import psycopg
-
-    payload = json.dumps({
+    _send_notify({
         "type": "document_processed",
         "document_id": document_id,
         "processed_status": processed_status,
         "firm_id": firm_id,
     })
-    conn = psycopg.connect(settings.procrastinate_database_url)
-    try:
-        conn.autocommit = True
-        conn.execute(f"NOTIFY patentflow_events, '{payload}'")
-    finally:
-        conn.close()
 
 
 def notify_draft_ready(firm_id: str, draft_id: str, file_id: str) -> None:
-    import psycopg
-
-    payload = json.dumps({
+    _send_notify({
         "type": "draft_ready",
         "draft_id": draft_id,
         "file_id": file_id,
         "firm_id": firm_id,
     })
-    conn = psycopg.connect(settings.procrastinate_database_url)
-    try:
-        conn.autocommit = True
-        conn.execute(f"NOTIFY patentflow_events, '{payload}'")
-    finally:
-        conn.close()

@@ -1,8 +1,10 @@
 // Thin fetch wrapper: attaches the bearer token, and is the single place
 // that reacts to a 401 by clearing auth and redirecting to /login (spec 006).
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+// Same-origin by default: in production the backend serves this app, and in
+// development Vite proxies the API paths to it (ADR-0006). The env var stays
+// as an escape hatch for pointing a local frontend at a remote API.
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const TOKEN_KEY = "patentflow_token";
 
 export function getToken(): string | null {

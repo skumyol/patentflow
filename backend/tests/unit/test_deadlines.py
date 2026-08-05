@@ -4,7 +4,7 @@ Deadline created / not created based on parsed.deadline_days.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app.extraction import ExtractedData, create_deadline_from_extraction
 
@@ -37,8 +37,13 @@ def test_deadline_no_dates_uses_today():
     parsed = ExtractedData(deadline_days=30, dates=[])
     result = create_deadline_from_extraction(uuid.uuid4(), parsed)
     assert result is not None
-    today = date.today()
-    assert result.due_date.toordinal() >= today.toordinal() + 30
+    # The app deliberately anchors "today" to UTC (timezone-independent,
+    # the right call for a backend) -- date.today() reads the local system
+    # clock instead, so this test was flaky for roughly a third of the day
+    # in any UTC+ timezone, right at the UTC date boundary. Match the same
+    # reference the app actually uses.
+    today_utc = datetime.now(UTC).date()
+    assert result.due_date == today_utc + timedelta(days=30)
 
 
 def test_deadline_default_type_when_no_action():

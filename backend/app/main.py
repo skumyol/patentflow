@@ -8,30 +8,37 @@ WebSocket clients (spec 007).
 import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 
 import jwt
 import psycopg
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.settings import settings
 from app.routers.auth import router as auth_router
 from app.routers.drafts import router as drafts_router
 from app.routers.files import router as files_router
+from app.tasks import procrastinate_app
 from app.websocket import manager
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="PatentFlow TR API", version="0.1.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    listener_task = asyncio.create_task(_listen_pg_notifications())
+    procrastinate_app.open()
+    try:
+        yield
+    finally:
+        listener_task.cancel()
+        procrastinate_app.close()
+
+
+app = FastAPI(title="PatentFlow TR API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router)
 app.include_router(files_router)
@@ -71,6 +78,42 @@ async def websocket_endpoint(websocket: WebSocket):
         await manager.disconnect(websocket)
 
 
+def _mount_frontend() -> None:
+    """Serve the built SPA at /app, keeping the root URL namespace for the
+    API routes the specs define (ADR-0006). Hashed build output is served
+    straight from disk; every other path under /app returns index.html so
+    react-router can resolve it client-side (deep links like
+    /app/files/{id})."""
+    index = settings.frontend_dist / "index.html"
+    if not index.is_file():
+        logger.warning("No SPA build at %s -- skipping /app mount", settings.frontend_dist)
+        return
+
+    app.mount(
+        "/app/assets",
+        StaticFiles(directory=settings.frontend_dist / "assets"),
+        name="assets",
+    )
+
+    @app.get("/", include_in_schema=False)
+    def _root() -> RedirectResponse:
+        return RedirectResponse("/app/")
+
+    @app.get("/app", include_in_schema=False)
+    @app.get("/app/{_client_route:path}", include_in_schema=False)
+    def _spa(_client_route: str = "") -> FileResponse:
+        # An unknown /app/* path is a client route, not a file -- except under
+        # /app/assets, which is mounted above and never reaches here. A missing
+        # asset must 404 rather than silently return HTML, or a stale bundle
+        # reference turns into an unreadable "unexpected token '<'" at runtime.
+        return FileResponse(index)
+
+    logger.info("Serving SPA from %s at /app", settings.frontend_dist)
+
+
+_mount_frontend()
+
+
 async def _listen_pg_notifications() -> None:
     """Background task: listens on Postgres NOTIFY channel
     'patentflow_events' and forwards messages to WebSocket clients
@@ -98,10 +141,3 @@ async def _listen_pg_notifications() -> None:
         except Exception:
             logger.exception("Error in PG notification listener")
             await asyncio.sleep(1)
-
-
-@app.on_event("startup")
-async def startup_event():
-    asyncio.create_task(_listen_pg_notifications())
-    from app.tasks import procrastinate_app
-    procrastinate_app.open()

@@ -24,6 +24,10 @@ echo "Running migrations..."
 cd "$ROOT_DIR/backend"
 uv run alembic upgrade head
 
+# See run_prod.sh -- keeps the app role's password matching DATABASE_URL.
+echo "Syncing app DB role..."
+uv run python -m app.core.provisioning
+
 # Apply Procrastinate schema
 echo "Applying Procrastinate schema..."
 uv run python -c "from app.tasks import procrastinate_app; procrastinate_app.open(); procrastinate_app.schema_manager.apply_schema(); procrastinate_app.close(); print('Done')"
@@ -42,13 +46,17 @@ FRONTEND_PID=$!
 # Start worker
 echo "Starting Procrastinate worker..."
 cd "$ROOT_DIR/backend"
-uv run procrastinate app.tasks:procrastinate_app worker &
+# `python -m procrastinate` (not the bare `procrastinate` console-script) --
+# `-m` puts the current directory on sys.path so it can find the local
+# `app` package; the installed entry-point script doesn't, and fails with
+# a misleading "Could not load app" regardless of dotted-path syntax.
+uv run python -m procrastinate --app app.tasks.procrastinate_app worker &
 WORKER_PID=$!
 
 echo ""
 echo "=== All services running ==="
-echo "  Backend:  http://localhost:8000"
-echo "  Frontend: http://localhost:5173"
+echo "  App:      http://localhost:5173/app/   <- open this"
+echo "  API:      http://localhost:8000        (proxied via :5173, ADR-0006)"
 echo "  Worker:   PID $WORKER_PID"
 echo ""
 echo "Press Ctrl+C to stop all."

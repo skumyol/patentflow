@@ -1,8 +1,13 @@
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
+
+# Committed to git, so it signs nothing outside local dev. Named here so the
+# production check below can recognise it rather than re-typing the literal.
+_DEV_JWT_SECRET = "dev-secret-change-me-32-bytes-minimum"
 
 
 class Settings(BaseSettings):
@@ -12,15 +17,40 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql+psycopg://patentflow:patentflow@localhost:5544/patentflow"
+    # `patentflow` (via docker-compose's POSTGRES_USER) is the cluster's
+    # bootstrap superuser -- Postgres superusers bypass Row-Level Security
+    # unconditionally, regardless of FORCE ROW LEVEL SECURITY (that flag only
+    # affects the table *owner*, not superusers). If the app queried tenant
+    # tables as `patentflow`, RLS would silently never apply. So:
+    #   - `database_url` (app + Procrastinate task queries) connects as the
+    #     restricted, non-superuser `patentflow_app` role -- RLS actually
+    #     applies to it.
+    #   - `migration_database_url` (Alembic only) stays on the superuser
+    #     role, since migrations need to create that role and alter RLS
+    #     policies in the first place.
+    # See docs/adr/0004-tenant-isolation-row-level-security.md.
+    database_url: str = (
+        "postgresql+psycopg://patentflow_app:patentflow_app@localhost:5544/patentflow"
+    )
+    migration_database_url: str = "postgresql+psycopg://patentflow:patentflow@localhost:5544/patentflow"
     procrastinate_database_url: str = (
         "postgresql://patentflow:patentflow@localhost:5544/patentflow"
     )
 
-    jwt_secret: str = "dev-secret-change-me"
+    # Set ENVIRONMENT=production (run_prod.sh does) to turn on the fail-fast
+    # checks below. Anything else is treated as development.
+    environment: str = "dev"
+
+    # >=32 bytes -- PyJWT warns below that for HS256. Override via .env for
+    # anything beyond solo local dev.
+    jwt_secret: str = _DEV_JWT_SECRET
     jwt_expire_minutes: int = 60 * 24
 
     storage_root: Path = _BACKEND_ROOT / "var" / "documents"
+
+    # Built SPA served at /app (ADR-0006). Missing in a backend-only checkout
+    # or before the first `pnpm build`; main.py skips the mount if so.
+    frontend_dist: Path = _BACKEND_ROOT.parent / "frontend" / "dist"
 
     max_upload_bytes: int = 20 * 1024 * 1024
     allowed_upload_content_types: set[str] = {
@@ -33,6 +63,31 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_vision_model: str = "qwen/qwen3.5-9b"
     openrouter_text_model: str = "qwen/qwen3.5-9b"
+
+    @model_validator(mode="after")
+    def _reject_dev_defaults_in_production(self) -> "Settings":
+        """Refuse to boot a production deployment on values that are only
+        safe because nobody outside this machine has them. The JWT secret is
+        the sharp one: it's in git, so a deployment still using it lets anyone
+        forge a token for any firm -- which defeats the RLS scoping in
+        ADR-0004 entirely, since the firm_id comes from the token."""
+        if self.environment != "production":
+            return self
+        missing = [
+            name
+            for name, unset in (
+                ("JWT_SECRET", self.jwt_secret == _DEV_JWT_SECRET),
+                ("OPENROUTER_API_KEY", not self.openrouter_api_key),
+                ("DATABASE_URL", "patentflow_app:patentflow_app@localhost" in self.database_url),
+            )
+            if unset
+        ]
+        if missing:
+            raise ValueError(
+                f"ENVIRONMENT=production but still on development defaults for: "
+                f"{', '.join(missing)}. Set them in backend/.env or the environment."
+            )
+        return self
 
 
 settings = Settings()

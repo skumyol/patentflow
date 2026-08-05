@@ -14,6 +14,14 @@ from app.core.settings import settings
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
+# For the one legitimate cross-tenant lookup in the app: resolving a user
+# by email (login, and the register duplicate-email check). Email identity
+# is inherently global -- you can't know a user's firm_id before you've
+# found them by email, so that lookup can't go through the RLS-restricted
+# `engine` above. See app/security.py's find_user_by_email and
+# docs/adr/0004-tenant-isolation-row-level-security.md.
+admin_engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
+
 
 def get_db() -> Generator[Session]:
     """One session, one transaction, per request. Commits on success so a

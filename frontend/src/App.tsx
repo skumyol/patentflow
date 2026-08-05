@@ -6,8 +6,9 @@ import { FileDetailPage } from "./pages/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
 
 export default function App() {
+  // Served under /app so the root URL namespace stays the API's (ADR-0006).
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/app">
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

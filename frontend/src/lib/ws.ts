@@ -18,7 +18,10 @@ export function connectWebSocket(token: string): void {
   ) {
     return;
   }
-  const wsUrl = apiBaseUrl().replace(/^http/, "ws");
+  // apiBaseUrl() is "" in the same-origin default (ADR-0006), so derive the
+  // ws:// origin from the page rather than string-replacing an empty base.
+  const base = apiBaseUrl() || window.location.origin;
+  const wsUrl = base.replace(/^http/, "ws");
   socket = new WebSocket(`${wsUrl}/ws?token=${encodeURIComponent(token)}`);
   socket.onmessage = (event) => {
     let msg: WsMessage;

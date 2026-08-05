@@ -48,6 +48,23 @@ RLS, so it applies to every future task the same way. See
 `docs/specs/003-ocr-pipeline.md` and `005-ai-drafts.md` for the concrete
 pattern.
 
+**Postgres superusers (and, per-table, the table owner unless `FORCE ROW
+LEVEL SECURITY` is set) bypass RLS unconditionally — this is not a bug,
+it's documented Postgres behavior, and it will silently defeat this entire
+ADR if the app connects as one.** This actually happened during
+implementation: the docker-compose bootstrap role (`patentflow`, created
+via `POSTGRES_USER`) is a cluster superuser, so the app's first attempt at
+RLS was invisibly a no-op — every row was visible regardless of policy,
+until `tests/integration/test_tenant_isolation.py` caught it. The fix
+(migration `5b27b14f76d3`): a second, non-superuser role (`patentflow_app`)
+that the app and Procrastinate tasks connect as for all tenant-scoped
+queries; only Alembic migrations use the superuser role. **Any new
+deployment environment must confirm the app's runtime DB role is not a
+superuser and does not own the tables it queries** — this is easy to get
+wrong again in a new environment (e.g. a managed Postgres host that hands
+you one superuser credential by default) and the failure mode is silent,
+not an error.
+
 ## Revisit trigger
 
 None expected — this is a floor, not a scaling decision. Revisit only if a

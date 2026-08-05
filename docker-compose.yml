@@ -3,7 +3,9 @@ services:
     image: postgres:18
     environment:
       POSTGRES_USER: patentflow
-      POSTGRES_PASSWORD: patentflow
+      # Dev default; override in the deployment environment. This is the
+      # superuser role -- migrations only (see backend/.env.example).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-patentflow}
       POSTGRES_DB: patentflow
     ports:
       - "5544:5432"

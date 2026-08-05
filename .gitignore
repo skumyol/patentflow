@@ -21,6 +21,10 @@ node_modules/
 dist/
 build/
 
+# Uploaded tenant documents (settings.storage_root). Client patent files --
+# never belongs in git.
+backend/var/
+
 # OS / editor
 .DS_Store
 .vscode/

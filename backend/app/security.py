@@ -9,10 +9,38 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import admin_engine, get_db
 from app.core.settings import settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+
+
+@dataclass
+class UserCredentials:
+    id: uuid.UUID
+    firm_id: uuid.UUID
+    email: str
+    password_hash: str
+
+
+def find_user_by_email(email: str) -> UserCredentials | None:
+    """Login and register's duplicate-email check both need to find a user
+    by email alone, before anything establishes which firm's context this
+    request is in -- that's inherently a cross-tenant lookup (email
+    identity is global, RLS scoping is per-firm), so it can't go through
+    the RLS-restricted `engine`/`get_db` like every other query in this
+    app does. Uses the admin/migration connection instead, for this one
+    narrow purpose only. See docs/adr/0004-tenant-isolation-row-level-security.md."""
+    with Session(admin_engine) as session:
+        row = session.execute(
+            text("SELECT id, firm_id, email, password_hash FROM users WHERE email = :email"),
+            {"email": email},
+        ).first()
+    if row is None:
+        return None
+    return UserCredentials(
+        id=row.id, firm_id=row.firm_id, email=row.email, password_hash=row.password_hash
+    )
 
 
 def hash_password(password: str) -> str:
@@ -56,17 +84,23 @@ def get_current_user(
     except jwt.PyJWTError as exc:
         raise credentials_error from exc
 
-    user_id = payload.get("sub")
-    firm_id = payload.get("firm_id")
-    if user_id is None or firm_id is None:
-        raise credentials_error
+    # Parse/validate as UUIDs BEFORE either value touches SQL -- a malformed
+    # or crafted claim must fail here, not get used first and validated after.
+    try:
+        user_uuid = uuid.UUID(payload.get("sub", ""))
+        firm_uuid = uuid.UUID(payload.get("firm_id", ""))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise credentials_error from exc
 
-    db.execute(text(f"SET LOCAL app.firm_id = '{firm_id}'"))
+    # set_config's arguments are ordinary bind parameters (unlike a bare
+    # `SET LOCAL x = <value>`, which only accepts a literal) -- this is the
+    # parameterized equivalent, no string interpolation into SQL anywhere.
+    db.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_uuid)})
 
     row = db.execute(
-        text("SELECT email FROM users WHERE id = :uid"), {"uid": user_id}
+        text("SELECT email FROM users WHERE id = :uid"), {"uid": str(user_uuid)}
     ).first()
     if row is None:
         raise credentials_error
 
-    return CurrentUser(id=uuid.UUID(user_id), firm_id=uuid.UUID(firm_id), email=row.email)
+    return CurrentUser(id=user_uuid, firm_id=firm_uuid, email=row.email)
