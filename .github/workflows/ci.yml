@@ -43,8 +43,20 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
-      - name: Run unit tests
-        run: uv run pytest tests/unit -v
+      # The integration tests need the schema, the RLS policies, and the
+      # restricted app role the migrations create -- notably the role, since
+      # RLS is inert for the superuser these tests would otherwise connect as.
+      - name: Run migrations
+        run: uv run alembic upgrade head
+
+      - name: Sync app DB role
+        run: uv run python -m app.core.provisioning
+
+      # Whole suite, not just tests/unit: tenant isolation is the repo-wide
+      # constraint in ADR-0004, and it is only provable against a real
+      # Postgres with policies applied.
+      - name: Run tests
+        run: uv run pytest -v
 
   frontend:
     runs-on: ubuntu-latest

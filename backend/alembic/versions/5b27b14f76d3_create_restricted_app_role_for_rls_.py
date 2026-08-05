@@ -18,9 +18,9 @@ truth) rather than being hardcoded a second time here.
 """
 from collections.abc import Sequence
 
-from alembic import op
 from sqlalchemy.engine import make_url
 
+from alembic import op
 from app.core.settings import settings
 
 # revision identifiers, used by Alembic.
