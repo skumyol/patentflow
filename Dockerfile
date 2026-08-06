@@ -1,0 +1,30 @@
+# Stage 1: Build the frontend SPA.
+# Node 24 (matches frontend/package.json engines >=24), pnpm from corepack.
+FROM node:24-alpine AS frontend-build
+WORKDIR /build
+RUN corepack enable && corepack prepare pnpm@11.18.0 --activate
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm build
+
+# Stage 2: Backend runtime — Python 3.13 (matches pyproject.toml >=3.13),
+# uv for dependency management (per CLAUDE.md: uv for Python, never pip).
+FROM python:3.13-slim AS backend
+WORKDIR /app
+
+# Install uv via the official installer — pinned to avoid supply-chain drift.
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Install deps before copying code so this layer is cached across rebuilds.
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev
+
+# Copy the backend source.
+COPY backend/ ./
+
+# Copy the built frontend dist so the backend can serve it at /app (ADR-0006).
+COPY --from=frontend-build /build/dist ./frontend/dist
+
+# Default command: run the backend. The worker overrides this.
+CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

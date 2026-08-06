@@ -1,0 +1,12 @@
+.git
+.github
+backend/.venv
+backend/var
+frontend/node_modules
+docs
+*.md
+!backend/README.md
+.env
+.env.example
+run_dev.sh
+run_prod.sh

@@ -17,5 +17,66 @@ services:
       timeout: 5s
       retries: 10
 
+  # Backend: FastAPI serving the SPA at /app (ADR-0006) and the API at root
+  # paths. Runs migrations + provisioning on startup, then starts uvicorn.
+  # ENVIRONMENT=production is required so the settings validator enforces real
+  # secrets (app/core/settings.py).
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - backend/.env
+    environment:
+      # Inside Docker, the app talks to Postgres by service name, not localhost.
+      DATABASE_URL: postgresql+psycopg://patentflow_app:${POSTGRES_APP_PASSWORD:-patentflow_app}@postgres:5432/patentflow
+      MIGRATION_DATABASE_URL: postgresql+psycopg://patentflow:${POSTGRES_PASSWORD:-patentflow}@postgres:5432/patentflow
+      PROCRASTINATE_DATABASE_URL: postgresql://patentflow:${POSTGRES_PASSWORD:-patentflow}@postgres:5432/patentflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # Persist uploaded documents across container rebuilds.
+      - patentflow_docs:/app/var/documents
+    # Run migrations, provision the app role + Procrastinate schema, then start.
+    command: >
+      sh -c "
+        uv run alembic upgrade head &&
+        uv run python -m app.core.provisioning &&
+        uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+      "
+    restart: unless-stopped
+
+  # Worker: same image, different command. Processes OCR and AI draft tasks
+  # from Procrastinate queues (spec 003, 005).
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://patentflow_app:${POSTGRES_APP_PASSWORD:-patentflow_app}@postgres:5432/patentflow
+      MIGRATION_DATABASE_URL: postgresql+psycopg://patentflow:${POSTGRES_PASSWORD:-patentflow}@postgres:5432/patentflow
+      PROCRASTINATE_DATABASE_URL: postgresql://patentflow:${POSTGRES_PASSWORD:-patentflow}@postgres:5432/patentflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - patentflow_docs:/app/var/documents
+    # `python -m procrastinate` (not the bare console-script) so the local
+    # `app` package is importable — see run_dev.sh for the full rationale.
+    command: >
+      sh -c "
+        sleep 5 &&
+        uv run python -m procrastinate --app app.tasks.procrastinate_app worker
+      "
+    restart: unless-stopped
+
 volumes:
   patentflow_pg:
+  patentflow_docs:
