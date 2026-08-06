@@ -13,8 +13,9 @@ RUN pnpm build
 FROM python:3.13-slim AS backend
 WORKDIR /app
 
-# Install uv via the official installer — pinned to avoid supply-chain drift.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Install uv via the official standalone installer.
+# Not using the ghcr.io image because some registries deny pulls from ghcr.
+RUN pip install --no-cache-dir uv
 
 # Install deps before copying code so this layer is cached across rebuilds.
 COPY backend/pyproject.toml backend/uv.lock ./
