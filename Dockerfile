@@ -25,7 +25,10 @@ RUN uv sync --frozen --no-dev
 COPY backend/ ./
 
 # Copy the built frontend dist so the backend can serve it at /app (ADR-0006).
-COPY --from=frontend-build /build/dist ./frontend/dist
+# The backend resolves frontend_dist as _BACKEND_ROOT.parent / "frontend" / "dist",
+# where _BACKEND_ROOT is /app (WORKDIR). So the dist must be at /frontend/dist,
+# not /app/frontend/dist.
+COPY --from=frontend-build /build/dist /frontend/dist
 
 # Default command: run the backend. The worker overrides this.
 CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
