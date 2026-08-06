@@ -82,7 +82,37 @@ async def websocket_endpoint(websocket: WebSocket):
         await manager.disconnect(websocket)
 
 
-def _mount_frontend() -> None:
+def _mount_landing() -> bool:
+    """Serve the public marketing page at / (ADR-0006). It is plain HTML/CSS
+    shipped as source -- no build step -- and references styles.css and
+    assets/ with relative URLs, so those are served from the same root
+    namespace (no API route uses /assets or /styles.css). Returns False if the
+    landing directory is missing (e.g. a backend-only checkout), so the SPA
+    mount below can fall back to redirecting / to /app/."""
+    index = settings.landing_dir / "index.html"
+    if not index.is_file():
+        logger.warning("No landing page at %s -- skipping / mount", settings.landing_dir)
+        return False
+
+    app.mount(
+        "/assets",
+        StaticFiles(directory=settings.landing_dir / "assets"),
+        name="landing-assets",
+    )
+
+    @app.get("/styles.css", include_in_schema=False)
+    def _landing_css() -> FileResponse:
+        return FileResponse(settings.landing_dir / "styles.css")
+
+    @app.get("/", include_in_schema=False)
+    def _landing() -> FileResponse:
+        return FileResponse(index)
+
+    logger.info("Serving landing page from %s at /", settings.landing_dir)
+    return True
+
+
+def _mount_frontend(landing_mounted: bool) -> None:
     """Serve the built SPA at /app, keeping the root URL namespace for the
     API routes the specs define (ADR-0006). Hashed build output is served
     straight from disk; every other path under /app returns index.html so
@@ -91,6 +121,9 @@ def _mount_frontend() -> None:
     index = settings.frontend_dist / "index.html"
     if not index.is_file():
         logger.warning("No SPA build at %s -- skipping /app mount", settings.frontend_dist)
+        # Without a SPA to send users to, / still needs to answer -- if the
+        # landing page is there it already owns /; otherwise leave / to 404
+        # rather than redirecting into a mount that does not exist.
         return
 
     app.mount(
@@ -99,9 +132,12 @@ def _mount_frontend() -> None:
         name="assets",
     )
 
-    @app.get("/", include_in_schema=False)
-    def _root() -> RedirectResponse:
-        return RedirectResponse("/app/")
+    # / redirects to the app only when there is no public landing page owning
+    # the root (ADR-0006). With the landing page mounted, / is its route.
+    if not landing_mounted:
+        @app.get("/", include_in_schema=False)
+        def _root() -> RedirectResponse:
+            return RedirectResponse("/app/")
 
     @app.get("/app", include_in_schema=False)
     @app.get("/app/{_client_route:path}", include_in_schema=False)
@@ -115,7 +151,7 @@ def _mount_frontend() -> None:
     logger.info("Serving SPA from %s at /app", settings.frontend_dist)
 
 
-_mount_frontend()
+_mount_frontend(_mount_landing())
 
 
 async def _listen_pg_notifications() -> None:

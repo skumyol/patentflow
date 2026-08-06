@@ -13,10 +13,22 @@ client = TestClient(app)
 
 
 class TestSpaServing:
-    def test_root_redirects_to_app(self):
-        response = client.get("/", follow_redirects=False)
-        assert response.status_code == 307
-        assert response.headers["location"] == "/app/"
+    def test_root_serves_the_landing_page(self):
+        # / is the public marketing page (ADR-0006), not a redirect to /app/.
+        response = client.get("/")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/html")
+        assert "PatentFlow" in response.text
+
+    def test_landing_stylesheet_is_served(self):
+        response = client.get("/styles.css")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/css")
+
+    def test_landing_asset_is_served(self):
+        response = client.get("/assets/patentflow-dashboard.png")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
 
     @pytest.mark.parametrize("path", ["/app", "/app/", "/app/dashboard", "/app/login"])
     def test_client_routes_serve_the_spa(self, path):

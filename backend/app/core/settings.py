@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # or before the first `pnpm build`; main.py skips the mount if so.
     frontend_dist: Path = _BACKEND_ROOT.parent / "frontend" / "dist"
 
+    # Public marketing/landing page served at / (ADR-0006). Plain HTML/CSS, so
+    # it is shipped as source -- no build step. main.py skips serving it if the
+    # directory is missing (e.g. a backend-only checkout).
+    landing_dir: Path = _BACKEND_ROOT.parent / "landing"
+
     max_upload_bytes: int = 20 * 1024 * 1024
     allowed_upload_content_types: set[str] = {
         "application/pdf",

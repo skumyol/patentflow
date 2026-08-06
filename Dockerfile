@@ -30,5 +30,10 @@ COPY backend/ ./
 # not /app/frontend/dist.
 COPY --from=frontend-build /build/dist /frontend/dist
 
+# Copy the public landing page (plain HTML/CSS, no build) so the backend can
+# serve it at /. landing_dir resolves to _BACKEND_ROOT.parent / "landing", i.e.
+# /landing in the image.
+COPY landing/ /landing/
+
 # Default command: run the backend. The worker overrides this.
 CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

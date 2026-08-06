@@ -1,6 +1,6 @@
 # 0006 — Serve the SPA from the backend, under `/app`
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -27,8 +27,14 @@ depend on. Moving the SPA under a prefix changes a deployment detail.
 
 FastAPI serves the built SPA from `/app` (`/app/assets/*` for hashed build
 output, everything else under `/app` falls back to `index.html` for
-client-side routing), with `/` redirecting to `/app/`. The API keeps the root
-paths the specs define.
+client-side routing). The API keeps the root paths the specs define.
+
+The root URL `/` serves the **public landing page** — a plain HTML/CSS
+marketing page shipped as source under `landing/` (no build step), with its
+`styles.css` and `assets/` served from the same root namespace. The landing
+page's "Giriş yap" link points to `/app/`. When the `landing/` directory is
+absent (e.g. a backend-only checkout), `/` falls back to redirecting to
+`/app/`.
 
 Frontend and API are then same-origin, so the API base URL becomes relative
 and CORS is no longer needed — in development Vite proxies the API paths to
@@ -63,7 +69,9 @@ to that prefix. The API process now also serves static files, so a frontend
 release requires a `pnpm build` before restart (wired into `run_prod.sh`).
 
 Locks in: the root URL namespace belongs to the API. Any future frontend route
-must live under `/app`.
+must live under `/app`. The public landing page is the one exception: it is
+static content (no client-side routing, no API surface) served at `/`, and it
+links *into* `/app/` rather than sharing the SPA's router.
 
 ## Revisit trigger
 
