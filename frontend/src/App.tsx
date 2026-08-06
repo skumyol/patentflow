@@ -6,6 +6,7 @@ import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { FileDetailPage } from "./pages/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 /** Unknown path → the signed-in role's own home. A fixed /dashboard fallback
  * would bounce every client through a screen they can't use. */
@@ -51,6 +52,14 @@ export default function App() {
             element={
               <ProtectedRoute requiredRole="client">
                 <PortalPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute requiredRole={null}>
+                <SettingsPage />
               </ProtectedRoute>
             }
           />

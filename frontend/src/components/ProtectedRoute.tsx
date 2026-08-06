@@ -19,13 +19,15 @@ export function ProtectedRoute({
   requiredRole = "staff",
 }: {
   children: ReactNode;
-  requiredRole?: UserRole;
+  requiredRole?: UserRole | null;
 }) {
   const { user, loading } = useAuth();
 
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== requiredRole) {
+  // `null` means "any authenticated role" — used by /settings (spec 012),
+  // which both staff and clients need to reach.
+  if (requiredRole != null && user.role !== requiredRole) {
     return <Navigate to={homeFor(user.role)} replace />;
   }
   return <>{children}</>;

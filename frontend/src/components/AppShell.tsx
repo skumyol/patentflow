@@ -76,13 +76,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               {user.firm_name} · {user.email}
             </p>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-[11px] text-cream/70 hover:text-cream"
-          >
-            Çıkış yap
-          </button>
+          <div className="flex items-center gap-3">
+            <Link
+              to="/settings"
+              className="text-[11px] text-cream/70 hover:text-cream"
+            >
+              Şifre değiştir
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-[11px] text-cream/70 hover:text-cream"
+            >
+              Çıkış yap
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -96,13 +104,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
             <span className="text-[13px] font-semibold">PatentFlow TR</span>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-[11px] text-cream/70 hover:text-cream"
-          >
-            Çıkış
-          </button>
+          <div className="flex items-center gap-3">
+            <Link
+              to="/settings"
+              className="text-[11px] text-cream/70 hover:text-cream"
+            >
+              Şifre
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-[11px] text-cream/70 hover:text-cream"
+            >
+              Çıkış
+            </button>
+          </div>
         </div>
         <nav className="mt-2 flex gap-1.5">
           {navItems.map((item) => (
