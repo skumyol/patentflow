@@ -46,6 +46,7 @@ export function LoginPage() {
           <input
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
@@ -57,6 +58,7 @@ export function LoginPage() {
           <input
             type="password"
             required
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"

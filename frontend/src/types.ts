@@ -10,7 +10,9 @@ export interface CurrentUser {
 export interface FileRecord {
   id: string;
   application_no: string;
-  title: string;
+  // Nullable on the backend (PatentFileOut.title) — the create form requires
+  // it, but a file imported another way may not have one.
+  title: string | null;
   status: string;
   filing_date: string | null;
   applicant: string | null;
@@ -23,8 +25,11 @@ export type ProcessedStatus = "pending" | "processed" | "failed";
 export interface DocumentRecord {
   id: string;
   document_type: string;
-  original_filename: string;
+  original_filename: string | null;
   processed_status: ProcessedStatus;
+  // Why the OCR failed. The backend has recorded this since spec 003; the UI
+  // showed a bare "İşlenemedi" without it.
+  processing_error: string | null;
   ocr_text: string | null;
   extracted_data: Record<string, unknown> | null;
   upload_date: string;

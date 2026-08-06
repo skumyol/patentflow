@@ -82,10 +82,17 @@ def notify_document_processed(firm_id: str, document_id: str, processed_status: 
     })
 
 
-def notify_draft_ready(firm_id: str, draft_id: str, file_id: str) -> None:
+def notify_draft_ready(
+    firm_id: str, draft_id: str, file_id: str, status: str = "ready"
+) -> None:
+    """Fires for a finished draft whether it succeeded or failed -- same as
+    notify_document_processed. Without the failure call, a draft that errors
+    out sends nothing and the UI sits on "pending" forever with no way to
+    learn otherwise (spec 007: no silently stuck pending states)."""
     _send_notify({
         "type": "draft_ready",
         "draft_id": draft_id,
         "file_id": file_id,
+        "status": status,
         "firm_id": firm_id,
     })

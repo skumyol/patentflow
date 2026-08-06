@@ -57,8 +57,41 @@ def ensure_app_role() -> str:
     return role
 
 
+def ensure_procrastinate_schema() -> bool:
+    """Apply Procrastinate's schema if it isn't there yet. Returns True if it
+    was applied, False if it already existed.
+
+    `apply_schema()` is a plain CREATE script with no IF NOT EXISTS, so calling
+    it on an already-provisioned database raises DuplicateObject. Both run
+    scripts call it unconditionally under `set -e`, which meant every run after
+    the first aborted the whole startup -- the stack only ever came up against
+    a virgin database."""
+    from app.tasks import procrastinate_app
+
+    with psycopg.connect(settings.procrastinate_database_url) as conn:
+        already_applied = (
+            conn.execute("SELECT to_regclass('procrastinate_jobs')").fetchone()[0]
+            is not None
+        )
+    if already_applied:
+        return False
+
+    procrastinate_app.open()
+    try:
+        procrastinate_app.schema_manager.apply_schema()
+    finally:
+        procrastinate_app.close()
+    return True
+
+
 if __name__ == "__main__":
     try:
         print(f"App role {ensure_app_role()!r} password synced with DATABASE_URL.")
+        applied = ensure_procrastinate_schema()
+        print(
+            "Procrastinate schema applied."
+            if applied
+            else "Procrastinate schema already present."
+        )
     except (RuntimeError, ValueError) as exc:
         sys.exit(f"Provisioning failed: {exc}")

@@ -24,13 +24,11 @@ echo "Running migrations..."
 cd "$ROOT_DIR/backend"
 uv run alembic upgrade head
 
-# See run_prod.sh -- keeps the app role's password matching DATABASE_URL.
-echo "Syncing app DB role..."
+# See run_prod.sh -- keeps the app role's password matching DATABASE_URL and
+# applies the Procrastinate schema if it isn't there yet. Both steps are
+# idempotent, so re-running this script is safe.
+echo "Provisioning database..."
 uv run python -m app.core.provisioning
-
-# Apply Procrastinate schema
-echo "Applying Procrastinate schema..."
-uv run python -c "from app.tasks import procrastinate_app; procrastinate_app.open(); procrastinate_app.schema_manager.apply_schema(); procrastinate_app.close(); print('Done')"
 
 # Start backend
 echo "Starting backend (port 8000)..."

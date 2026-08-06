@@ -125,6 +125,32 @@ No changes to `apiClient`, `ws`, `AuthContext`, routes, or `types.ts`.
 
 None.
 
+## Amendments after implementation
+
+Two deviations from the interface above, recorded rather than left silent
+(CLAUDE.md rule 3). Both came out of the first pass over real data.
+
+1. **`StatusTag` has a fourth variant, `neutral`** (muted grey), and the
+   status → label/variant mapping moved out of the component into
+   `frontend/src/lib/status.ts`. Three variants could not express deadline
+   urgency: `green` reads as "resolved", so a deadline 100 days out had to
+   borrow either "done" or "urgent" colouring, and every deadline rendering
+   identically is the one thing a deadline tracker must not do. `neutral` is
+   also the honest fallback for an unrecognised enum value, which previously
+   rendered as `bronze` — i.e. as if it were urgent. The split into `lib/`
+   exists so the date arithmetic is testable without a browser: it has no
+   JSX, so `node --test` runs it directly (`pnpm test`), no test-framework
+   dependency added.
+
+2. **`types.ts` changed**, which this spec listed as out of scope. The
+   changes are contract corrections, not redesign: `FileRecord.title` and
+   `DocumentRecord.original_filename` are nullable on the backend
+   (`PatentFileOut`, `DocumentOut`) but were typed non-null, and
+   `DocumentRecord.processing_error` — which the API has returned since spec
+   003 — was missing entirely, so the UI showed a failed OCR with no reason
+   while the backend held one. The file claims to "mirror the backend REST
+   contract exactly"; it did not.
+
 ## Open questions
 
 1. Sidebar nav beyond "Dosyalar" (dashboard)? The reference mockup shows

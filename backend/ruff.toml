@@ -9,4 +9,7 @@ ignore = [
 
 [lint.per-file-ignores]
 "tests/*" = ["DTZ011"]  # date.today() is fine in tests
-"tests/integration/*" = ["BLE001"]  # broad except for DB availability check
+# Broad except for the DB availability check — in conftest.py since the wipe
+# guard shares it, and still in the integration tests that keep their own.
+"tests/conftest.py" = ["BLE001"]
+"tests/integration/*" = ["BLE001"]

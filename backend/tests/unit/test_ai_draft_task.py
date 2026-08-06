@@ -69,7 +69,8 @@ class TestAIDraftTaskUnknownTemplate:
         # Third call: re-load draft after rollback in error handler
         mock_db.get_one.side_effect = [mock_draft, mock_file, mock_draft]
 
-        with patch("app.tasks.build_prompt") as mock_build:
+        with patch("app.tasks.build_prompt") as mock_build, \
+             patch("app.tasks.notify_draft_ready") as mock_notify:
             mock_build.side_effect = UnknownTemplateError(
                 "Unknown template_name: 'unknown'. Available: email, itiraz, savunma"
             )
@@ -83,6 +84,11 @@ class TestAIDraftTaskUnknownTemplate:
         assert mock_db.rollback.called
         assert mock_draft.status == "failed"
         assert "Unknown template_name" in mock_draft.output_text
+        # The UI only learns a draft died from this notification -- without it
+        # the draft box sits on "pending" forever.
+        mock_notify.assert_called_once_with(
+            str(firm_id), str(draft_id), str(file_id), "failed"
+        )
 
 
 class TestAIDraftTaskLLMError:
@@ -104,7 +110,8 @@ class TestAIDraftTaskLLMError:
         mock_db.get_one.side_effect = [mock_draft, mock_file, mock_draft]
 
         with patch("app.tasks.build_prompt", return_value="prompt"), \
-             patch("app.tasks.generate", new_callable=AsyncMock) as mock_generate:
+             patch("app.tasks.generate", new_callable=AsyncMock) as mock_generate, \
+             patch("app.tasks.notify_draft_ready") as mock_notify:
             mock_generate.side_effect = RuntimeError("LLM API timeout")
 
             with pytest.raises(RuntimeError):
@@ -116,6 +123,9 @@ class TestAIDraftTaskLLMError:
         assert mock_db.rollback.called
         assert mock_draft.status == "failed"
         mock_db.commit.assert_called()
+        mock_notify.assert_called_once_with(
+            str(firm_id), str(draft_id), str(file_id), "failed"
+        )
 
 
 class TestAIDraftModelShape:

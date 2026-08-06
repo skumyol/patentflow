@@ -17,5 +17,9 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"],
+  // Test files import `node:test`/`node:assert`, which would need @types/node
+  // as a devDependency just to typecheck them. `node --test` executes them for
+  // real, which is the check that matters — see src/lib/status.test.ts.
+  "exclude": ["src/**/*.test.ts"]
 }

@@ -9,41 +9,18 @@ Requires a running Postgres with RLS policies applied (via Alembic
 migrations). Skipped if the database is not available.
 """
 
-import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
+from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
 
+# This module wipes every tenant table -- see the guard in tests/conftest.py.
+pytestmark = requires_disposable_db
 
-def _db_available() -> bool:
-    try:
-        engine = create_engine(settings.database_url, pool_pre_ping=True)
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-        return True
-    except Exception:
-        return False
-
-
-pytestmark = pytest.mark.skipif(
-    not _db_available(),
-    reason="Postgres not available — RLS integration test requires a running database",
-)
-
-# Deletion order matters -- children before parents (no ON DELETE CASCADE
-# from patent_files/users up to firms).
-_TABLES_IN_DELETE_ORDER = (
-    "user_feedback",
-    "ai_drafts",
-    "deadlines",
-    "documents",
-    "patent_files",
-    "users",
-    "firms",
-)
+_TABLES_IN_DELETE_ORDER = TABLES_IN_DELETE_ORDER
 
 
 class TestTenantIsolation:

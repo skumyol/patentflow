@@ -1,5 +1,67 @@
-"""Pytest configuration — ensures app is importable."""
+"""Pytest configuration — makes `app` importable, and guards the one thing in
+this suite that can destroy real data."""
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+
+from app.core.settings import settings  # noqa: E402
+
+# Deletion order matters -- children before parents (no ON DELETE CASCADE from
+# patent_files/users up to firms). Shared so the integration tests cannot drift
+# apart on it.
+TABLES_IN_DELETE_ORDER = (
+    "user_feedback",
+    "ai_drafts",
+    "deadlines",
+    "documents",
+    "patent_files",
+    "users",
+    "firms",
+)
+
+
+def _db_available() -> bool:
+    try:
+        engine = create_engine(settings.database_url, pool_pre_ping=True)
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
+
+
+def _wipe_allowed() -> bool:
+    """The destructive integration tests `DELETE FROM` every tenant table in
+    whatever database DATABASE_URL points at. That default is the local dev
+    database, so running `pytest` after `run_dev.sh` silently destroys the
+    developer's data -- and the symptom is a login that stops working, which
+    reads as an auth bug rather than a wipe. Nothing about the tests announces
+    that, so the opt-in has to.
+
+    CI sets CI=true and runs against a throwaway service container, so it stays
+    green; the workflow also sets the explicit flag so the intent is visible
+    where someone would go looking for it."""
+    return (
+        os.environ.get("PATENTFLOW_ALLOW_DB_WIPE") == "1"
+        or os.environ.get("CI", "").lower() == "true"
+    )
+
+
+_DB_UP = _db_available()
+
+# Applied as `pytestmark` by each destructive integration module.
+requires_disposable_db = pytest.mark.skipif(
+    not (_DB_UP and _wipe_allowed()),
+    reason=(
+        "needs a disposable Postgres: this test DELETEs every tenant table. "
+        "Point DATABASE_URL at a throwaway database and set "
+        "PATENTFLOW_ALLOW_DB_WIPE=1 to run it."
+        if _DB_UP
+        else "Postgres not available — RLS integration test requires a running database"
+    ),
+)

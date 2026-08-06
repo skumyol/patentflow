@@ -143,9 +143,13 @@ async def upload_document(
     db.add(doc)
     db.flush()
 
-    from app.tasks import procrastinate_app
-    procrastinate_app.configure_task(
-        "process_document_ocr",
+    # The task object, not configure_task("process_document_ocr") -- see the
+    # matching comment in routers/drafts.py. The bare name does not match the
+    # registered "app.tasks.process_document_ocr", so every upload enqueued a
+    # job the worker could not import and no document was ever OCR'd.
+    from app.tasks import process_document_ocr
+
+    process_document_ocr.configure(
         queue="ocr_high",
         lock="document_" + str(doc.id),
     ).defer(

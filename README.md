@@ -53,9 +53,23 @@ backend on :8000, so the frontend talks to it same-origin exactly as it does
 in production (ADR-0006).
 
 ```bash
-cd backend && uv run pytest      # 79 tests
+cd backend  && uv run pytest     # unit tests
+cd frontend && pnpm test         # node --test, no framework dependency
 cd frontend && pnpm build        # tsc --noEmit + vite build
 ```
+
+The integration tests (`backend/tests/integration/`) `DELETE` every tenant
+table, so they **skip by default** — pointed at the default `DATABASE_URL` they
+would wipe the database `run_dev.sh` just set up, and the symptom is a login
+that mysteriously stops working. Run them against a database you can afford to
+lose:
+
+```bash
+cd backend && PATENTFLOW_ALLOW_DB_WIPE=1 uv run pytest
+```
+
+CI sets that flag against a throwaway service container, so the full suite
+always runs there.
 
 ## Deploying
 

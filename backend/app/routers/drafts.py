@@ -63,9 +63,14 @@ def create_draft(
     db.add(draft)
     db.flush()
 
-    from app.tasks import procrastinate_app
-    procrastinate_app.configure_task(
-        "generate_ai_draft",
+    # The task object, not configure_task("generate_ai_draft"): @app.task
+    # registers under the fully qualified name ("app.tasks.generate_ai_draft"),
+    # so deferring the bare name enqueued a job the worker could not import --
+    # it failed with TaskNotFound and the draft sat on "pending" forever.
+    # Going through the object means the name can never drift again.
+    from app.tasks import generate_ai_draft
+
+    generate_ai_draft.configure(
         queue="ai_draft",
         lock="draft_" + str(draft.id),
     ).defer(

@@ -44,15 +44,12 @@ echo "Running migrations..."
 cd "$ROOT_DIR/backend"
 uv run alembic upgrade head
 
-# Sync the app role's password with DATABASE_URL. The migration only creates
+# Sync the app role's password with DATABASE_URL (the migration only creates
 # the role, so without this a rotated password leaves the app booting fine and
-# then failing on its first query.
-echo "Syncing app DB role..."
+# then failing on its first query), and apply the Procrastinate schema if it
+# isn't there yet. Both steps are idempotent.
+echo "Provisioning database..."
 uv run python -m app.core.provisioning
-
-# Apply Procrastinate schema
-echo "Applying Procrastinate schema..."
-uv run python -c "from app.tasks import procrastinate_app; procrastinate_app.open(); procrastinate_app.schema_manager.apply_schema(); procrastinate_app.close(); print('Done')"
 
 # Frontend build -- the backend serves it at /app (ADR-0006), so this has to
 # happen before the backend starts or the mount is skipped.

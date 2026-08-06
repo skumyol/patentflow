@@ -55,7 +55,14 @@ jobs:
       # Whole suite, not just tests/unit: tenant isolation is the repo-wide
       # constraint in ADR-0004, and it is only provable against a real
       # Postgres with policies applied.
+      #
+      # PATENTFLOW_ALLOW_DB_WIPE: the integration tests DELETE every tenant
+      # table, so they refuse to run unless the database is declared
+      # disposable (see backend/tests/conftest.py). The service container
+      # above is exactly that; a developer's local database is not.
       - name: Run tests
+        env:
+          PATENTFLOW_ALLOW_DB_WIPE: "1"
         run: uv run pytest -v
 
   frontend:
@@ -85,6 +92,11 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      # Node's built-in runner over src/**/*.test.ts — no test framework
+      # dependency. Covers the deadline date maths (see src/lib/status.ts).
+      - name: Test
+        run: pnpm test
 
       - name: Build
         run: pnpm build

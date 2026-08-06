@@ -126,6 +126,7 @@ def generate_ai_draft(
         draft.status = "failed"
         draft.output_text = str(exc)
         db.commit()
+        notify_draft_ready(str(firm_id), str(draft_id), str(file_id), "failed")
         raise
     except Exception:
         db.rollback()
@@ -133,6 +134,7 @@ def generate_ai_draft(
         draft = db.get_one(AIDraft, draft_id)
         draft.status = "failed"
         db.commit()
+        notify_draft_ready(str(firm_id), str(draft_id), str(file_id), "failed")
         raise
     finally:
         db.close()

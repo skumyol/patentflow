@@ -1,11 +1,12 @@
-/** Pill tag — green/red/bronze variants. Reference `.tag`.
- * Replaces the ad-hoc statusBadge() in FileDetailPage. */
-type Variant = "green" | "red" | "bronze";
+import type { Variant } from "../lib/status";
 
+/** Pill tag — green/red/bronze/neutral variants. Reference `.tag`.
+ * The status → label/variant mapping lives in ../lib/status.ts. */
 const VARIANTS: Record<Variant, string> = {
   green: "bg-ok/12 text-ok",
   red: "bg-danger/12 text-danger",
   bronze: "bg-bronze/14 text-bronze",
+  neutral: "bg-ink/8 text-muted",
 };
 
 export function StatusTag({
@@ -22,14 +23,4 @@ export function StatusTag({
       {children}
     </span>
   );
-}
-
-/** Convenience: map a document processed_status to the right variant + label. */
-export function statusTagFor(status: string) {
-  const map: Record<string, { variant: Variant; label: string }> = {
-    pending: { variant: "bronze", label: "İşleniyor" },
-    processed: { variant: "green", label: "İşlendi" },
-    failed: { variant: "red", label: "İşlenemedi" },
-  };
-  return map[status] ?? { variant: "bronze" as Variant, label: status };
 }

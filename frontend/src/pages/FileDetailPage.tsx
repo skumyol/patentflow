@@ -1,11 +1,28 @@
-import { type ChangeEvent, useCallback, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  Fragment,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { useParams } from "react-router";
 import { AIBox } from "../components/AIBox";
 import { AppShell } from "../components/AppShell";
 import { DeadlineRow } from "../components/DeadlineRow";
 import { DocUploadCard } from "../components/DocUploadCard";
-import { StatusTag, statusTagFor } from "../components/StatusTag";
+import { StatusTag } from "../components/StatusTag";
 import { apiClient } from "../lib/apiClient";
+import {
+  compareDeadlines,
+  deadlineTagFor,
+  documentTypeLabel,
+  draftTagFor,
+  extractedFieldLabel,
+  extractedFieldOrder,
+  fileStatusLabel,
+  formatDate,
+  statusTagFor,
+} from "../lib/status";
 import { subscribeWebSocket } from "../lib/ws";
 import type { DraftRecord, FileDetail, TemplateName } from "../types";
 
@@ -14,6 +31,33 @@ const TEMPLATES: { name: TemplateName; label: string }[] = [
   { name: "savunma", label: "Savunma taslağı" },
   { name: "email", label: "E-posta taslağı" },
 ];
+
+/** Flatten `extracted_data` into displayable [key, text] pairs, dropping
+ * anything the extractor didn't find. Dates arrive as ISO strings inside a
+ * list, so arrays get formatted element-wise rather than stringified. */
+function extractedEntries(
+  data: Record<string, unknown> | null,
+): [string, string][] {
+  if (!data) return [];
+  const entries: [string, string][] = [];
+  for (const [key, value] of Object.entries(data)) {
+    if (value === null || value === undefined || value === "") continue;
+    if (Array.isArray(value)) {
+      if (value.length === 0) continue;
+      entries.push([
+        key,
+        value
+          .map((v) => (key === "dates" ? formatDate(String(v)) : String(v)))
+          .join(", "),
+      ]);
+    } else {
+      entries.push([key, String(value)]);
+    }
+  }
+  return entries.sort(
+    ([a], [b]) => extractedFieldOrder(a) - extractedFieldOrder(b),
+  );
+}
 
 export function FileDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,6 +69,7 @@ export function FileDetailPage() {
   const [pendingTemplate, setPendingTemplate] = useState<TemplateName | null>(
     null,
   );
+  const [draftError, setDraftError] = useState<string | null>(null);
 
   const loadFile = useCallback(() => {
     if (!id) return;
@@ -91,6 +136,7 @@ export function FileDetailPage() {
 
   async function handleGenerateDraft(templateName: TemplateName) {
     if (!id) return;
+    setDraftError(null);
     setPendingTemplate(templateName);
     try {
       const draft = await apiClient.post<DraftRecord>(`/files/${id}/drafts`, {
@@ -99,6 +145,9 @@ export function FileDetailPage() {
       });
       setDrafts((prev) => [draft, ...prev]);
     } catch {
+      // Swallowing this left the button silently re-enabled with nothing to
+      // show for the click.
+      setDraftError("Taslak isteği gönderilemedi.");
       setPendingTemplate(null);
     }
   }
@@ -128,14 +177,16 @@ export function FileDetailPage() {
       <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
         {/* File meta card */}
         <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-ink">{file.title}</h1>
+          <h1 className="text-lg font-semibold text-ink">
+            {file.title ?? "İsimsiz dosya"}
+          </h1>
           <p className="mt-1 text-sm text-muted">
-            {file.application_no} · {file.status}
+            {file.application_no} · {fileStatusLabel(file.status)}
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-ink">
             <div>
               <dt className="text-muted">Başvuru tarihi</dt>
-              <dd>{file.filing_date ?? "—"}</dd>
+              <dd>{formatDate(file.filing_date)}</dd>
             </div>
             <div>
               <dt className="text-muted">Başvuru sahibi</dt>
@@ -170,18 +221,36 @@ export function FileDetailPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium text-ink">
-                          {doc.original_filename}
+                          {doc.original_filename ?? "İsimsiz belge"}
                         </p>
                         <p className="text-xs text-muted">
-                          {doc.document_type}
+                          {documentTypeLabel(doc.document_type)} ·{" "}
+                          {formatDate(doc.upload_date)}
                         </p>
                       </div>
                       <StatusTag variant={tag.variant}>{tag.label}</StatusTag>
                     </div>
-                    {doc.extracted_data && (
-                      <pre className="mt-2 overflow-x-auto rounded-xl bg-cream/60 p-2 text-xs text-ink">
-                        {JSON.stringify(doc.extracted_data, null, 2)}
-                      </pre>
+                    {doc.processed_status === "failed" &&
+                      doc.processing_error && (
+                        <p className="mt-2 rounded-xl bg-danger/8 p-2 text-xs text-danger">
+                          {doc.processing_error}
+                        </p>
+                      )}
+                    {/* Extraction fills these in; empty values are dropped so a
+                        letter with one useful field doesn't render four dashes. */}
+                    {extractedEntries(doc.extracted_data).length > 0 && (
+                      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-cream/60 p-3 text-xs">
+                        {extractedEntries(doc.extracted_data).map(
+                          ([key, value]) => (
+                            <Fragment key={key}>
+                              <dt className="text-muted">
+                                {extractedFieldLabel(key)}
+                              </dt>
+                              <dd className="text-ink">{value}</dd>
+                            </Fragment>
+                          ),
+                        )}
+                      </dl>
                     )}
                   </li>
                 );
@@ -197,15 +266,25 @@ export function FileDetailPage() {
             <p className="text-sm text-muted">Henüz süre yok.</p>
           ) : (
             <div className="space-y-2.5">
-              {file.deadlines.map((deadline) => (
-                <DeadlineRow
-                  key={deadline.id}
-                  title={`${deadline.deadline_type} · ${deadline.due_date}`}
-                  meta={deadline.description ?? undefined}
-                  statusLabel={deadline.status}
-                  statusVariant="bronze"
-                />
-              ))}
+              {/* Most urgent first — an overdue deadline buried under settled
+                  ones is the failure this screen exists to catch. */}
+              {[...file.deadlines].sort(compareDeadlines).map((deadline) => {
+                const tag = deadlineTagFor(deadline.status, deadline.due_date);
+                return (
+                  <DeadlineRow
+                    key={deadline.id}
+                    title={deadline.deadline_type}
+                    meta={[
+                      `Son tarih: ${formatDate(deadline.due_date)}`,
+                      deadline.description,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    statusLabel={tag.label}
+                    statusVariant={tag.variant}
+                  />
+                );
+              })}
             </div>
           )}
         </section>
@@ -226,33 +305,63 @@ export function FileDetailPage() {
               </button>
             ))}
           </div>
+          {draftError && (
+            <p className="mb-3 text-sm text-danger">{draftError}</p>
+          )}
           {drafts.length === 0 ? (
             <p className="text-sm text-muted">Henüz taslak yok.</p>
           ) : (
             <div className="space-y-3">
-              {drafts.map((draft) => (
-                <AIBox key={draft.id} label={draft.template_name}>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs text-gold/70">{draft.status}</span>
-                  </div>
-                  {draft.output_text ? (
-                    <>
-                      <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-cream/82">
-                        {draft.output_text}
-                      </pre>
-                      <button
-                        type="button"
-                        onClick={() => copyDraft(draft.output_text ?? "")}
-                        className="mt-2 rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
-                      >
-                        Kopyala
-                      </button>
-                    </>
-                  ) : (
-                    <p className="text-xs text-cream/60">Bekleniyor...</p>
-                  )}
-                </AIBox>
-              ))}
+              {drafts.map((draft) => {
+                const label =
+                  TEMPLATES.find((t) => t.name === draft.template_name)
+                    ?.label ?? draft.template_name;
+                const failed = draft.status === "failed";
+                return (
+                  <AIBox key={draft.id} label={label}>
+                    <div className="mb-2">
+                      <StatusTag variant={draftTagFor(draft.status).variant}>
+                        {draftTagFor(draft.status).label}
+                      </StatusTag>
+                    </div>
+                    {/* A failed draft has no output_text, so rendering on
+                        output_text alone left it on "Bekleniyor..." forever —
+                        branch on status, not on the text being present. */}
+                    {failed ? (
+                      <div>
+                        <p className="text-sm text-cream/70">
+                          Taslak oluşturulamadı.
+                          {draft.output_text ? ` ${draft.output_text}` : ""}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleGenerateDraft(draft.template_name)
+                          }
+                          className="mt-2 rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                        >
+                          Tekrar dene
+                        </button>
+                      </div>
+                    ) : draft.output_text ? (
+                      <>
+                        <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-cream/82">
+                          {draft.output_text}
+                        </pre>
+                        <button
+                          type="button"
+                          onClick={() => copyDraft(draft.output_text ?? "")}
+                          className="mt-2 rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                        >
+                          Kopyala
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-xs text-cream/60">Bekleniyor...</p>
+                    )}
+                  </AIBox>
+                );
+              })}
             </div>
           )}
         </section>
