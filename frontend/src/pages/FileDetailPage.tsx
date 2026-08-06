@@ -24,7 +24,12 @@ import {
   statusTagFor,
 } from "../lib/status";
 import { subscribeWebSocket } from "../lib/ws";
-import type { DraftRecord, FileDetail, TemplateName } from "../types";
+import type {
+  ClientAccount,
+  DraftRecord,
+  FileDetail,
+  TemplateName,
+} from "../types";
 
 const TEMPLATES: { name: TemplateName; label: string }[] = [
   { name: "itiraz", label: "İtiraz taslağı" },
@@ -70,6 +75,8 @@ export function FileDetailPage() {
     null,
   );
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [clients, setClients] = useState<ClientAccount[]>([]);
+  const [assignError, setAssignError] = useState<string | null>(null);
 
   const loadFile = useCallback(() => {
     if (!id) return;
@@ -85,6 +92,16 @@ export function FileDetailPage() {
     setLoading(true);
     Promise.all([loadFile(), loadDrafts()]).finally(() => setLoading(false));
   }, [loadFile, loadDrafts]);
+
+  useEffect(() => {
+    // Populates the client-assignment dropdown. Failing softly on purpose:
+    // a firm with no client accounts is the normal case, and this must not
+    // take the whole file page down with it.
+    apiClient
+      .get<ClientAccount[]>("/clients")
+      .then(setClients)
+      .catch(() => setClients([]));
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -152,6 +169,23 @@ export function FileDetailPage() {
     }
   }
 
+  async function handleAssignClient(clientUserId: string | null) {
+    if (!id) return;
+    setAssignError(null);
+    try {
+      const updated = await apiClient.patch<FileDetail>(`/files/${id}/client`, {
+        client_user_id: clientUserId,
+      });
+      // PATCH returns PatentFileOut (no documents/deadlines), so merge rather
+      // than replace — assigning a client must not blank the rest of the page.
+      setFile((prev) =>
+        prev ? { ...prev, client_user_id: updated.client_user_id } : prev,
+      );
+    } catch {
+      setAssignError("Müvekkil ataması güncellenemedi.");
+    }
+  }
+
   async function copyDraft(text: string) {
     await navigator.clipboard.writeText(text);
   }
@@ -174,9 +208,9 @@ export function FileDetailPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+      <div className="mx-auto max-w-6xl space-y-4 px-5 py-6">
         {/* File meta card */}
-        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h1 className="text-lg font-semibold text-ink">
             {file.title ?? "İsimsiz dosya"}
           </h1>
@@ -197,10 +231,38 @@ export function FileDetailPage() {
               <dd>{file.inventor ?? "—"}</dd>
             </div>
           </dl>
+
+          {/* Client assignment — what makes this file appear in a client's
+              portal, so it lives on the file rather than in a settings screen
+              (spec 010). */}
+          <div className="mt-4 border-t border-line pt-3">
+            <label className="block text-sm">
+              <span className="mb-1 block text-muted">Müvekkil erişimi</span>
+              <select
+                value={file.client_user_id ?? ""}
+                onChange={(e) => handleAssignClient(e.target.value || null)}
+                className="w-full rounded-[14px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none sm:w-72"
+              >
+                <option value="">Müvekkil atanmadı</option>
+                {clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {assignError && (
+              <p className="mt-1.5 text-xs text-danger">{assignError}</p>
+            )}
+            <p className="mt-1.5 text-xs text-muted">
+              Atanan müvekkil yalnızca bu dosyanın durumunu ve sürelerini görür;
+              belgeler ve taslaklar paylaşılmaz.
+            </p>
+          </div>
         </section>
 
         {/* Documents */}
-        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h2 className="mb-4 text-lg font-semibold text-ink">Belgeler</h2>
           <DocUploadCard
             uploading={uploading}
@@ -216,7 +278,7 @@ export function FileDetailPage() {
                 return (
                   <li
                     key={doc.id}
-                    className="rounded-2xl border border-line p-3"
+                    className="rounded-[14px] border border-line p-3"
                   >
                     <div className="flex items-center justify-between">
                       <div>
@@ -260,7 +322,7 @@ export function FileDetailPage() {
         </section>
 
         {/* Deadlines */}
-        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h2 className="mb-4 text-lg font-semibold text-ink">Süreler</h2>
           {file.deadlines.length === 0 ? (
             <p className="text-sm text-muted">Henüz süre yok.</p>
@@ -290,7 +352,7 @@ export function FileDetailPage() {
         </section>
 
         {/* Drafts */}
-        <section className="rounded-[28px] border border-line bg-card p-6 shadow-sm">
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h2 className="mb-4 text-lg font-semibold text-ink">Taslaklar</h2>
           <div className="mb-4 flex flex-wrap gap-2">
             {TEMPLATES.map((tpl) => (
@@ -299,7 +361,7 @@ export function FileDetailPage() {
                 type="button"
                 onClick={() => handleGenerateDraft(tpl.name)}
                 disabled={pendingTemplate === tpl.name}
-                className="rounded-2xl border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5 disabled:opacity-60"
+                className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5 disabled:opacity-60"
               >
                 {pendingTemplate === tpl.name ? "Oluşturuluyor..." : tpl.label}
               </button>

@@ -1,4 +1,6 @@
-import { type FormEvent, useEffect, useState } from "react";
+// SubmitEvent, not FormEvent: React 19's types deprecate FormEvent outright
+// ("FormEvent doesn't actually exist"), and onSubmit is typed SubmitEventHandler.
+import { type SubmitEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AppShell } from "../components/AppShell";
 import { StatCard } from "../components/StatCard";
@@ -29,10 +31,17 @@ const FIELDS: {
   type?: string;
 }[] = [
   { key: "application_no", label: "Başvuru no", required: true },
-  { key: "title", label: "Başlık", required: true },
+  { key: "title", label: "Başvuru sahibi", required: true },
   { key: "filing_date", label: "Başvuru tarihi", type: "date" },
-  { key: "applicant", label: "Başvuru sahibi" },
+  { key: "applicant", label: "Vekil" },
   { key: "inventor", label: "Buluş sahibi" },
+];
+
+const STATUS_FILTERS = [
+  { value: "", label: "Tümü" },
+  { value: "active", label: "Aktif" },
+  { value: "closed", label: "Kapalı" },
+  { value: "archived", label: "Arşivlendi" },
 ];
 
 export function DashboardPage() {
@@ -42,19 +51,49 @@ export function DashboardPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
+  // Debounced search + status filter drive GET /files?q=&status= (spec 009).
+  // 300ms matches the reference: short enough to feel instant, long enough to
+  // not fire on every keystroke of a fast typist.
   useEffect(() => {
-    apiClient
-      .get<FileRecord[]>("/files")
-      .then(setFiles)
-      // Without this, a failed request left an unhandled rejection and the
-      // list fell through to "Henüz dosya yok." — a firm with files would be
-      // told it had none.
-      .catch(() => setLoadError("Dosyalar yüklenemedi."))
-      .finally(() => setLoading(false));
-  }, []);
+    const params = new URLSearchParams();
+    if (search) params.set("q", search);
+    if (statusFilter) params.set("status", statusFilter);
+    const query = params.toString() ? `?${params}` : "";
+    setLoading(true);
 
-  async function handleCreate(event: FormEvent) {
+    // `stale` guards against out-of-order responses: debouncing narrows the
+    // window but does not close it, and a slow request for "a" landing after
+    // a fast one for "ab" would leave the list showing results for a query the
+    // user has already moved on from.
+    let stale = false;
+    const timer = setTimeout(() => {
+      apiClient
+        .get<FileRecord[]>(`/files${query}`)
+        .then((result) => {
+          if (stale) return;
+          setFiles(result);
+          // Cleared on success — otherwise one transient failure pins the
+          // error message in place for the rest of the session.
+          setLoadError(null);
+        })
+        .catch(() => {
+          if (!stale) setLoadError("Dosyalar yüklenemedi.");
+        })
+        .finally(() => {
+          if (!stale) setLoading(false);
+        });
+    }, 300);
+
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [search, statusFilter]);
+
+  async function handleCreate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setCreating(true);
@@ -88,16 +127,16 @@ export function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-6 py-8">
+      <div className="mx-auto max-w-6xl px-5 py-6">
         {/* Stat cards row */}
-        <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Toplam dosya" value={totalFiles} />
           <StatCard label="Aktif" value={activeFiles} />
           <StatCard label="Bu ay eklenen" value={newThisMonth} />
         </section>
 
         {/* New file form */}
-        <section className="mb-8 rounded-[28px] border border-line bg-card p-6 shadow-sm">
+        <section className="mb-6 rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h2 className="mb-4 text-lg font-semibold text-ink">Yeni dosya</h2>
           {/* Real <label>s, not placeholder-only fields: a placeholder is not an
               accessible name, and it vanishes the moment the user types. */}
@@ -118,14 +157,14 @@ export function DashboardPage() {
                   onChange={(e) =>
                     setForm({ ...form, [field.key]: e.target.value })
                   }
-                  className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                  className="w-full rounded-[14px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                 />
               </label>
             ))}
             <button
               type="submit"
               disabled={creating}
-              className="rounded-2xl bg-accent py-2 text-sm font-medium text-cream hover:bg-accent/90 disabled:opacity-60 sm:col-span-2"
+              className="rounded-[14px] bg-accent py-2 text-sm font-medium text-cream hover:bg-accent/90 disabled:opacity-60 sm:col-span-2"
             >
               {creating ? "Oluşturuluyor..." : "Dosya oluştur"}
             </button>
@@ -133,23 +172,47 @@ export function DashboardPage() {
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         </section>
 
-        {/* File list */}
-        <section className="rounded-[28px] border border-line bg-card shadow-sm">
-          <h2 className="border-b border-line px-6 py-4 text-lg font-semibold text-ink">
-            Dosyalar
-          </h2>
+        {/* File list with search + status filter (spec 009) */}
+        <section className="rounded-[22px] border border-line bg-card shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <h2 className="text-lg font-semibold text-ink">Dosyalar</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Ara: başvuru no, başlık, vekil..."
+                className="w-56 rounded-[14px] border border-line bg-cream/40 px-3 py-1.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+              />
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-[14px] border border-line bg-cream/40 px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
+              >
+                {STATUS_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           {loading ? (
-            <p className="px-6 py-6 text-sm text-muted">Yükleniyor...</p>
+            <p className="px-4 py-6 text-sm text-muted">Yükleniyor...</p>
           ) : loadError ? (
-            <p className="px-6 py-6 text-sm text-danger">{loadError}</p>
+            <p className="px-4 py-6 text-sm text-danger">{loadError}</p>
           ) : files.length === 0 ? (
-            <p className="px-6 py-6 text-sm text-muted">Henüz dosya yok.</p>
+            <p className="px-4 py-6 text-sm text-muted">
+              {search || statusFilter
+                ? "Aramanızla eşleşen dosya yok."
+                : "Henüz dosya yok."}
+            </p>
           ) : (
             <ul>
               {files.map((file) => (
                 <li
                   key={file.id}
-                  className="flex items-center justify-between border-b border-line px-6 py-4 last:border-b-0"
+                  className="flex items-center justify-between border-b border-line px-4 py-2.5 last:border-b-0"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-medium text-ink">
@@ -161,7 +224,7 @@ export function DashboardPage() {
                   </div>
                   <Link
                     to={`/files/${file.id}`}
-                    className="rounded-2xl border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+                    className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
                   >
                     Aç / Belge yükle
                   </Link>

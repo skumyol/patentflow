@@ -142,6 +142,64 @@ export function deadlineTagFor(
   };
 }
 
+export type DeadlineGroup = "geciken" | "buHafta" | "yaklasan" | "tamamlanan";
+
+/** Section headings for the Süreler screen, in display order. */
+export const DEADLINE_GROUP_LABELS: Record<DeadlineGroup, string> = {
+  geciken: "Geciken",
+  buHafta: "Bu hafta",
+  yaklasan: "Yaklaşan",
+  tamamlanan: "Tamamlanan",
+};
+
+export const DEADLINE_GROUP_ORDER: DeadlineGroup[] = [
+  "geciken",
+  "buHafta",
+  "yaklasan",
+  "tamamlanan",
+];
+
+/** Which section a deadline belongs in (spec 009).
+ *
+ * "Bu hafta" is 7 calendar days from today, not "until Sunday" — otherwise the
+ * same deadline moves between sections depending on which weekday the user
+ * happens to open the app. Today counts as this week, not as overdue: a
+ * deadline due today has not been missed yet. */
+export function deadlineGroup(
+  status: string,
+  dueDate: string,
+  now: Date = new Date(),
+): DeadlineGroup {
+  if (RESOLVED_DEADLINE_STATUSES.has(status)) return "tamamlanan";
+  const days = daysUntil(dueDate, now);
+  if (days < 0) return "geciken";
+  if (days <= 7) return "buHafta";
+  return "yaklasan";
+}
+
+/** Bucket deadlines into display sections, each sorted most-urgent-first.
+ * Empty sections are kept out by the caller via `.length` checks. */
+export function groupDeadlines<T extends { status: string; due_date: string }>(
+  deadlines: T[],
+  now: Date = new Date(),
+): Record<DeadlineGroup, T[]> {
+  const groups: Record<DeadlineGroup, T[]> = {
+    geciken: [],
+    buHafta: [],
+    yaklasan: [],
+    tamamlanan: [],
+  };
+  for (const deadline of deadlines) {
+    groups[deadlineGroup(deadline.status, deadline.due_date, now)].push(
+      deadline,
+    );
+  }
+  for (const key of DEADLINE_GROUP_ORDER) {
+    groups[key].sort(compareDeadlines);
+  }
+  return groups;
+}
+
 /** Turkish-readable `YYYY-MM-DD`. The backend sends ISO dates; the UI should
  * not. Returns the input unchanged if it isn't a date we can parse. */
 export function formatDate(value: string | null | undefined): string {

@@ -38,6 +38,9 @@ class User(Base):
     firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # 'staff' | 'client' -- read from here on every request rather than carried
+    # in the JWT, so a downgraded role takes effect immediately (ADR-0007).
+    role: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -54,6 +57,9 @@ class PatentFile(Base):
     applicant: Mapped[str | None] = mapped_column(Text)
     inventor: Mapped[str | None] = mapped_column(Text)
     responsible_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    # The applicant's portal login, if they have one. NULL = no client can see
+    # this file, which is the default and the safe direction (ADR-0007).
+    client_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

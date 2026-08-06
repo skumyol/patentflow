@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import AIDraft, PatentFile
 from app.schemas import DraftCreate, DraftOut
-from app.security import CurrentUser, get_current_user
+from app.security import CurrentUser, require_staff
 
 router = APIRouter(tags=["drafts"])
 
@@ -23,7 +23,7 @@ router = APIRouter(tags=["drafts"])
 )
 def list_drafts(
     file_id: uuid.UUID,
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     patent_file = db.get(PatentFile, file_id)
@@ -45,7 +45,7 @@ def list_drafts(
 def create_draft(
     file_id: uuid.UUID,
     body: DraftCreate,
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     patent_file = db.get(PatentFile, file_id)

@@ -14,12 +14,12 @@ export function DocUploadCard({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-4">
-      <label className="block cursor-pointer rounded-[20px] border border-dashed border-accent/35 bg-accent/5 p-6 text-center transition hover:bg-accent/8">
-        <strong className="mb-1 block text-lg font-semibold text-ink">
+    <div className="mb-3">
+      <label className="block cursor-pointer rounded-[14px] border border-dashed border-accent/35 bg-accent/5 p-4 text-center transition hover:bg-accent/8">
+        <strong className="mb-0.5 block text-sm font-semibold text-ink">
           {uploading ? "Yükleniyor..." : "Belge yükle"}
         </strong>
-        <span className="text-sm text-muted">
+        <span className="text-xs text-muted">
           PDF, PNG veya JPEG — maksimum 20MB
         </span>
         <input

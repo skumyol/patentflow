@@ -18,8 +18,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.settings import settings
 from app.routers.auth import router as auth_router
+from app.routers.deadlines import router as deadlines_router
 from app.routers.drafts import router as drafts_router
 from app.routers.files import router as files_router
+from app.routers.portal import router as portal_router
 from app.tasks import procrastinate_app
 from app.websocket import manager
 
@@ -42,7 +44,9 @@ app = FastAPI(title="PatentFlow TR API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth_router)
 app.include_router(files_router)
+app.include_router(deadlines_router)
 app.include_router(drafts_router)
+app.include_router(portal_router)
 
 
 @app.get("/health")

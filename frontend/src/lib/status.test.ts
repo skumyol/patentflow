@@ -11,8 +11,10 @@ import { test } from "node:test";
 import {
   compareDeadlines,
   daysUntil,
+  deadlineGroup,
   deadlineTagFor,
   formatDate,
+  groupDeadlines,
 } from "./status.ts";
 
 // Built from local components on purpose. A fixed instant ("...T21:30+03:00")
@@ -72,6 +74,50 @@ test("settled deadlines sort below live ones, however old", () => {
     sorted.map((d) => d.due_date),
     ["2026-07-20", "2026-11-15", "2026-01-10"],
   );
+});
+
+test("a deadline due today is this week, not overdue", () => {
+  // The off-by-one that matters: due today has not been missed yet.
+  assert.equal(deadlineGroup("pending", "2026-08-06", NOW), "buHafta");
+  assert.equal(deadlineGroup("pending", "2026-08-05", NOW), "geciken");
+});
+
+test("the this-week boundary is 7 calendar days", () => {
+  assert.equal(deadlineGroup("pending", "2026-08-13", NOW), "buHafta");
+  assert.equal(deadlineGroup("pending", "2026-08-14", NOW), "yaklasan");
+});
+
+test("a settled deadline never lands in an urgency group", () => {
+  assert.equal(deadlineGroup("completed", "2020-01-01", NOW), "tamamlanan");
+  assert.equal(deadlineGroup("cancelled", "2020-01-01", NOW), "tamamlanan");
+});
+
+test("groupDeadlines buckets and sorts within each bucket", () => {
+  const grouped = groupDeadlines(
+    [
+      { status: "pending", due_date: "2026-09-30" },
+      { status: "pending", due_date: "2026-07-01" },
+      { status: "completed", due_date: "2026-01-01" },
+      { status: "pending", due_date: "2026-08-08" },
+      { status: "pending", due_date: "2026-07-20" },
+    ],
+    NOW,
+  );
+
+  // Overdue sorted oldest-first — the most overdue is the most urgent.
+  assert.deepEqual(
+    grouped.geciken.map((d) => d.due_date),
+    ["2026-07-01", "2026-07-20"],
+  );
+  assert.deepEqual(
+    grouped.buHafta.map((d) => d.due_date),
+    ["2026-08-08"],
+  );
+  assert.deepEqual(
+    grouped.yaklasan.map((d) => d.due_date),
+    ["2026-09-30"],
+  );
+  assert.equal(grouped.tamamlanan.length, 1);
 });
 
 test("formatDate renders Turkish order and survives junk", () => {

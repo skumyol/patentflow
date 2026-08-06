@@ -116,19 +116,19 @@ unchanged — it already matches.
 
 ## Acceptance criteria
 
-- [ ] `GET /deadlines` returns only the caller's firm's deadlines, each
+- [x] `GET /deadlines` returns only the caller's firm's deadlines, each
       carrying `application_no` and `file_title`, ordered by `due_date`
-- [ ] `GET /deadlines?status=pending` excludes completed deadlines;
+- [x] `GET /deadlines?status=pending` excludes completed deadlines;
       `?due_before=YYYY-MM-DD` excludes later ones
-- [ ] A user from firm A calling `GET /deadlines` sees zero of firm B's
+- [x] A user from firm A calling `GET /deadlines` sees zero of firm B's
       deadlines (RLS, not an app-level filter)
-- [ ] `GET /files?q=` matches on application_no, title and applicant,
+- [x] `GET /files?q=` matches on application_no, title and applicant,
       case-insensitively; a `q` containing `%` or `_` matches those
       characters literally rather than acting as a wildcard
-- [ ] `/deadlines` renders the four groups, empty groups omitted, each row
+- [x] `/deadlines` renders the four groups, empty groups omitted, each row
       linking to its file; overdue rows carry the red urgency tag
-- [ ] Dashboard search narrows the file list; clearing it restores the list
-- [ ] All 006–008 acceptance criteria still hold, including the live
+- [x] Dashboard search narrows the file list; clearing it restores the list
+- [x] All 006–008 acceptance criteria still hold, including the live
       WebSocket status flips
 
 ## Test plan

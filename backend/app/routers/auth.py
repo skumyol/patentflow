@@ -84,4 +84,5 @@ def me(
         email=current_user.email,
         firm_id=current_user.firm_id,
         firm_name=firm.name if firm else "",
+        role=current_user.role,
     )

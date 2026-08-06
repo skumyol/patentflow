@@ -24,6 +24,24 @@ class MeResponse(BaseModel):
     email: str
     firm_id: uuid.UUID
     firm_name: str
+    role: str
+
+
+class ClientCreate(BaseModel):
+    email: EmailStr
+    password: str
+    full_name: str | None = None
+
+
+class ClientOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+
+
+class AssignClientRequest(BaseModel):
+    client_user_id: uuid.UUID | None
 
 
 class PatentFileCreate(BaseModel):
@@ -53,6 +71,8 @@ class PatentFileOut(BaseModel):
     filing_date: date | None
     applicant: str | None
     inventor: str | None
+    # Which client login (if any) can see this file in the portal (spec 010).
+    client_user_id: uuid.UUID | None = None
     created_at: datetime
 
 
@@ -77,6 +97,39 @@ class DeadlineOut(BaseModel):
     due_date: date
     description: str | None
     status: str
+
+
+class DeadlineWithFileOut(BaseModel):
+    """A deadline plus enough of its file to render a cross-file list row
+    without a second request per deadline (spec 009)."""
+
+    id: uuid.UUID
+    file_id: uuid.UUID
+    deadline_type: str
+    due_date: date
+    description: str | None
+    status: str
+    application_no: str
+    file_title: str | None
+
+
+class PortalFileOut(BaseModel):
+    """What a client may see about their own file.
+
+    Deliberately omits applicant, inventor, documents and drafts: the schema
+    is the second line of defence behind RLS, so a policy mistake still can't
+    serialise an official letter or an unreviewed draft into a client
+    response (spec 010).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    application_no: str
+    title: str | None
+    status: str
+    filing_date: date | None
+    deadlines: list[DeadlineOut]
 
 
 class PatentFileDetailOut(PatentFileOut):

@@ -57,11 +57,20 @@ def create_access_token(*, user_id: uuid.UUID, firm_id: uuid.UUID) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
+STAFF_ROLE = "staff"
+CLIENT_ROLE = "client"
+
+
 @dataclass
 class CurrentUser:
     id: uuid.UUID
     firm_id: uuid.UUID
     email: str
+    role: str = STAFF_ROLE
+
+    @property
+    def is_client(self) -> bool:
+        return self.role == CLIENT_ROLE
 
 
 def get_current_user(
@@ -97,10 +106,41 @@ def get_current_user(
     # parameterized equivalent, no string interpolation into SQL anywhere.
     db.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_uuid)})
 
+    # Role comes from the database, never from the JWT: an authorization
+    # decision must not be satisfiable by a token minted before the role
+    # changed (ADR-0007). This SELECT already existed for the email.
     row = db.execute(
-        text("SELECT email FROM users WHERE id = :uid"), {"uid": str(user_uuid)}
+        text("SELECT email, role FROM users WHERE id = :uid"), {"uid": str(user_uuid)}
     ).first()
     if row is None:
         raise credentials_error
 
-    return CurrentUser(id=user_uuid, firm_id=firm_uuid, email=row.email)
+    # Set the client scope only *after* the lookup above -- scoping the query
+    # that determines the scope would be circular, and under the client policy
+    # the user's own row would still be readable but the ordering is not worth
+    # relying on. Staff leave the setting unset, which is what makes every
+    # policy's client clause short-circuit to today's behaviour (ADR-0007).
+    if row.role == CLIENT_ROLE:
+        db.execute(
+            text("SELECT set_config('app.client_user_id', :cid, true)"),
+            {"cid": str(user_uuid)},
+        )
+
+    return CurrentUser(
+        id=user_uuid, firm_id=firm_uuid, email=row.email, role=row.role
+    )
+
+
+def require_staff(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    """Guards every write, plus the draft reads.
+
+    RLS makes a client's *reads* provably safe; it does not stop a client
+    inserting a row that satisfies the policy (a file owned by themselves
+    would). This is what makes the portal read-only, and it returns a 403
+    rather than letting the request fail somewhere less legible."""
+    if current_user.role != STAFF_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem için yetkiniz yok.",
+        )
+    return current_user

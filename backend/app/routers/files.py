@@ -8,6 +8,7 @@ writing to disk or DB, then enqueues the OCR task.
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -21,7 +22,7 @@ from app.schemas import (
     PatentFileOut,
     PatentFileUpdate,
 )
-from app.security import CurrentUser, get_current_user
+from app.security import CurrentUser, get_current_user, require_staff
 from app.storage import LocalDiskStorage, make_storage_key
 
 router = APIRouter(tags=["files"])
@@ -29,18 +30,51 @@ router = APIRouter(tags=["files"])
 _storage = LocalDiskStorage(settings.storage_root)
 
 
+def like_pattern(term: str) -> str:
+    """Wrap a user's search term as a LIKE `%term%` pattern with the
+    wildcards escaped.
+
+    Without this, `%` and `_` typed by the user act as wildcards: searching
+    `%` would match every file, and a real title like `100%_rapor` could not
+    be found by typing it. The backslash must be escaped first, or it would
+    escape the escapes we add after it. Pair with `escape="\\\\"` on the
+    ilike() call -- the escape character is not implied.
+    """
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("/files", response_model=list[PatentFileOut])
 def list_files(
+    q: str | None = None,
+    status: str | None = None,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return db.query(PatentFile).order_by(PatentFile.created_at.desc()).all()
+    """Firm's files, newest first. `q` matches application_no/title/applicant;
+    `status` is an exact match. No firm_id filter here on purpose -- RLS
+    supplies it (ADR-0004)."""
+    query = db.query(PatentFile)
+
+    if q:
+        pattern = like_pattern(q)
+        query = query.filter(
+            or_(
+                PatentFile.application_no.ilike(pattern, escape="\\"),
+                PatentFile.title.ilike(pattern, escape="\\"),
+                PatentFile.applicant.ilike(pattern, escape="\\"),
+            )
+        )
+    if status:
+        query = query.filter(PatentFile.status == status)
+
+    return query.order_by(PatentFile.created_at.desc()).all()
 
 
 @router.post("/files", response_model=PatentFileOut, status_code=status.HTTP_201_CREATED)
 def create_file(
     body: PatentFileCreate,
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     file = PatentFile(
@@ -87,7 +121,7 @@ def get_file(
 def update_file(
     file_id: uuid.UUID,
     body: PatentFileUpdate,
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     file = db.get(PatentFile, file_id)
@@ -107,7 +141,7 @@ def update_file(
 async def upload_document(
     file_id: uuid.UUID,
     file: UploadFile,
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     patent_file = db.get(PatentFile, file_id)

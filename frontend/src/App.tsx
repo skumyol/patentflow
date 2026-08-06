@@ -1,9 +1,19 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { ProtectedRoute } from "./components/ProtectedRoute";
-import { AuthProvider } from "./context/AuthContext";
+import { homeFor, ProtectedRoute } from "./components/ProtectedRoute";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { FileDetailPage } from "./pages/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
+import { PortalPage } from "./pages/PortalPage";
+
+/** Unknown path → the signed-in role's own home. A fixed /dashboard fallback
+ * would bounce every client through a screen they can't use. */
+function HomeRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  return <Navigate to={user ? homeFor(user.role) : "/login"} replace />;
+}
 
 export default function App() {
   // Served under /app so the root URL namespace stays the API's (ADR-0006).
@@ -21,6 +31,14 @@ export default function App() {
             }
           />
           <Route
+            path="/deadlines"
+            element={
+              <ProtectedRoute>
+                <DeadlinesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/files/:id"
             element={
               <ProtectedRoute>
@@ -28,7 +46,15 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route
+            path="/portal"
+            element={
+              <ProtectedRoute requiredRole="client">
+                <PortalPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<HomeRedirect />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

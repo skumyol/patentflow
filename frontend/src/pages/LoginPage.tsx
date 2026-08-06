@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
 
@@ -12,7 +12,7 @@ export function LoginPage() {
 
   if (user) return <Navigate to="/dashboard" replace />;
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setSubmitting(true);
