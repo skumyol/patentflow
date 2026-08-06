@@ -1,18 +1,25 @@
-"""Auth routes: register, login, me.
+"""Auth routes: register, login, me, change-password.
 
 Per spec 001-auth.md: JWT-based, bcrypt password hashing.
 get_current_user sets app.firm_id for RLS on every authenticated
 request (ADR-0004).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models import Firm, User
-from app.schemas import LoginRequest, MeResponse, RegisterRequest, TokenResponse
+from app.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    MeResponse,
+    RegisterRequest,
+    TokenResponse,
+)
 from app.security import (
+    CurrentUser,
     create_access_token,
     find_user_by_email,
     get_current_user,
@@ -86,3 +93,46 @@ def me(
         firm_name=firm.name if firm else "",
         role=current_user.role,
     )
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    body: ChangePasswordRequest,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Any authenticated user rotates their own password (spec 011).
+
+    Requires `current_password` — proving possession of the existing password,
+    not just a valid bearer token. Without this, a leaked token (the realistic
+    threat for a JWT-with-no-revocation system, per spec 001) becomes permanent
+    account takeover; with it, the attacker still needs the password.
+
+    Wrong current password returns the same 401 + message as /auth/login, so
+    this endpoint cannot become a password oracle distinguishing "wrong
+    password" from "no token". A same-as-current new password is a 400 — a
+    silent no-op change is a foot-gun for a user who thinks they rotated.
+    """
+    # find_user_by_email, not db.query(User): the password_hash lives on
+    # UserCredentials (the cross-tenant lookup shape), not on CurrentUser.
+    # Same pattern as /auth/login for getting the hash to verify against.
+    creds = find_user_by_email(current_user.email)
+    if creds is None or not verify_password(body.current_password, creds.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="E-posta veya şifre hatalı.",
+        )
+
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Yeni şifre mevcut şifreyle aynı olamaz.",
+        )
+
+    # Write through the RLS-scoped session, not the admin engine: the UPDATE
+    # is tenant-scoped (app.firm_id is set), so it goes through the same
+    # policy every other write in the app does.
+    user = db.get(User, current_user.id)
+    user.password_hash = hash_password(body.new_password)
+    db.flush()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
