@@ -1,6 +1,6 @@
 # 008 — Frontend brand restyle (PatentFlow TR reference design)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

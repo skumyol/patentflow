@@ -69,3 +69,25 @@ Maintain benchmark examples for:
 - hallucination resistance;
 - source citation accuracy;
 - Turkish legal tone.
+
+---
+
+## Implementation status (2026-08-02)
+
+| Control | Where it lives |
+|---|---|
+| AI is an assistant, not a decision-maker | Every draft is persisted as `needs_review`; there is no code path that creates an approved draft |
+| Allowed AI tasks | The seven contracts in `app/ai.py: CONTRACTS` |
+| Do not invent numbers, dates, or deadlines | System prompt, plus `safety_check()` which flags any application number or ISO date not present in the provided context |
+| Do not claim a filing was completed | `FORBIDDEN_PATTERNS` in `app/ai.py` (Turkish and English) |
+| Do not use documents outside permission scope | The context builder receives only rows already permission-checked for the caller |
+| AI output states | `ai_drafts.status`: `needs_review` / `approved` / `rejected`; `client_shared` and export both require `approved` |
+| Source linking | `ai_drafts.sources` — documents, matter fields, accepted facts, template — plus `ai_prompt_runs` for provider, model, contract ID, and token usage |
+| Confidence handling | Any safety flag forces `confidence = low`; the review screen shows flags, missing information, and a staleness warning |
+
+### Not built
+
+- The evaluation benchmark set (summary, deadline extraction, email, petition, translation,
+  hallucination resistance, citation accuracy, Turkish legal tone). Blocked on the
+  anonymised corpus requested in `TODO.md`. **Until it exists, no claim about AI output
+  quality in this product is measured.**

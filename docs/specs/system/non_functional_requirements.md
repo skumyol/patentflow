@@ -61,3 +61,34 @@ MVP target: 99.5% monthly availability unless on-premise constraints differ.
 - Sufficient contrast.
 - Clear form labels.
 - No critical information only by color.
+
+---
+
+## Implementation status (2026-08-02)
+
+Honest state of each requirement. "Not measured" means no test or instrumentation exists —
+not that the target is missed.
+
+| Requirement | State |
+|---|---|
+| Dashboard/cockpit under 2s at 10,000 matters | **Not measured.** No pagination on `/matters` yet; this will not hold at that volume |
+| 50 MB document upload | **Met** — enforced while streaming, oversize rejected with `FILE_TOO_LARGE` |
+| AI generation streams partial output | **Not built** — generation is a single blocking call |
+| Background extraction shows progress, does not block the UI | **Not built** — extraction runs inline |
+| No deadline deleted without audit | **Met** — deadlines are cancelled, never deleted; every change is audited |
+| Deadline recalculation preserves the previous value and reason | **Met** — `previous_due_date` + mandatory `override_reason` |
+| AI failure must not block manual workflow | **Met** — an unparseable or refused response degrades to a low-confidence draft |
+| Resumable upload | Not built (specified as "later version") |
+| RBAC and matter-level permissions | **Met**, with tests |
+| Encrypted transport | **Deployment concern** — set `PATENTFLOW_HTTPS_ONLY`; TLS terminates outside the app |
+| Encrypted storage | **Not built** — documents are written to the filesystem unencrypted |
+| Audit log for sensitive actions | **Met** |
+| Configurable data retention | **Not built** — blocked on the KVKK review |
+| Secrets outside source code | **Met** — environment variables only; the default session key is explicitly labelled development-only |
+| AI context limited to permitted matter data | **Met**, structurally |
+| Client portal exposes only approved fields | **Met**, with tests |
+| 99.5% availability | **Not measured** — no deployment, monitoring, or health check exists |
+| Turkish first, English for foreign clients | **Met** — UI is Turkish, AI drafting does both |
+| Dates show timezone and locale explicitly | **Partial** — ISO dates are unambiguous; no timezone is displayed |
+| Structured logs, error tracking, queue metrics, token metrics | **Not built** |
+| Keyboard-accessible core flows, contrast, form labels, non-colour status | **Partial** — native form controls with labels, and every status has a text label rather than colour alone; no accessibility audit has been run |

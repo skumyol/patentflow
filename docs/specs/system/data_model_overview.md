@@ -87,3 +87,24 @@ Every main entity should include:
 - responsible operations specialist
 - next action
 - risk level
+
+---
+
+## Implementation status (2026-08-02)
+
+Implemented in `app/db.py`: Workspace, User, Client, Matter (with patent details flattened
+in), MatterAccess, Document, ExtractedFact, Deadline, Task, Template, AIDraft, AIPromptRun,
+AuditEvent, ImportBatch, ClientPortalAccess.
+
+Deliberately deferred, with the reason:
+
+| Entity | Why not yet |
+|---|---|
+| `Role`, `Permission` | Roles are a static map in `app/auth.py`; a table would add joins and a migration path for a set that changes at release cadence, not at runtime |
+| `PatentMatterDetails` | Flattened into `matters` — the detail side is neither optional nor large |
+| `DocumentVersion`, `DocumentChunk` | Versioning is Phase 2; chunking only becomes meaningful with the vector store |
+| `Review` | A review decision is `status` + `reviewed_by` + `reviewed_at` + `review_note` on the draft, plus an audit event |
+| `Notification` | Reminder delivery has no transport yet — the schedule exists, the sending does not |
+
+Every implemented entity carries `created_at`, `created_by`, `updated_at`, `updated_by`, and
+`deleted_at` where soft delete applies, as specified above.

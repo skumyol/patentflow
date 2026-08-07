@@ -1,6 +1,6 @@
 # 005 — AI draft generation
 
-Status: Approved
+Status: Done
 
 ## Problem
 

@@ -1,6 +1,6 @@
 # 002 — Document/PatentFile CRUD + Storage interface
 
-Status: Approved
+Status: Done
 
 ## Problem
 

@@ -1,6 +1,6 @@
 # 012 — Change-password UI
 
-Status: Approved
+Status: Done
 
 ## Problem
 

@@ -44,3 +44,18 @@ Possible modes:
 ## Integration risk
 
 The system must remain valuable without direct Marksoft or EPATS integration.
+
+---
+
+## Implementation status (2026-08-02)
+
+| Integration | State |
+|---|---|
+| CSV / Excel import | **CSV built** with dry run, Turkish and English header aliases, deduplication, and per-row error reporting. XLSX not built |
+| Calendar export | **Not built** — `.ics` export specified but not yet implemented (spec 017) |
+| Email export | **Not built** — no `.eml` generation and no sending, as specified for the MVP |
+| Marksoft bridge | **Not built** — research item; blocked on a real export sample |
+| EPATS helper | **Not built** — blocked on legal approval; nothing beyond checklist preparation may be built without it |
+| Google / Outlook sync | **Not built** — export only |
+
+The MVP remains fully usable with no Marksoft or EPATS integration, as this document requires.

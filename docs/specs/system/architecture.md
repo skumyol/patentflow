@@ -133,3 +133,33 @@ Cons: harder updates, more support burden
 ## Recommended starting decision
 
 Start with a dedicated cloud/private deployment architecture but keep components containerized so on-premise remains possible later.
+
+---
+
+## Implementation status (2026-08-02)
+
+The MVP is built as a single Python service — see [ADR-0003](../../adr/0003-mvp-deployment-vps-not-k8s.md). Where it differs from the
+recommendation above, the reason is recorded there.
+
+| Layer | Recommended | As built |
+|---|---|---|
+| Web client | React / Next.js | Server-rendered Jinja2 (`app/templates/`) |
+| Backend | FastAPI or NestJS | FastAPI + SQLAlchemy 2 (`app/main.py`) |
+| Database | PostgreSQL | PostgreSQL via `PATENTFLOW_DB_URL`; SQLite locally |
+| Document storage | S3-compatible or private server | Filesystem under `PATENTFLOW_STORAGE` |
+| AI orchestration | as specified | `app/ai.py` — context → contract → LLM → validate → safety → source-link |
+| LLM provider | TBD | Claude, per-workspace kill switch (`external_ai_allowed` in settings) |
+| Search | PostgreSQL full-text | Application-level filtering; full-text search not wired up |
+| Vector search | Phase 2 | Not built |
+| Background jobs | worker queue | **Not built** — OCR/extraction run inline in the request |
+
+### Not built from this document
+
+- Worker queue (OCR, embeddings, reminder jobs, email, export generation).
+- Encryption at rest and virus scanning on the document store.
+- File versioning and retention/deletion policy.
+- Containerised deployment (`engineering/devops/deployment.md` remains unimplemented).
+
+Extraction running inline is the load-bearing shortcut: it is fine for the letter sizes in
+the MVP corpus and becomes wrong the moment real OCR is added. That is the trigger for
+introducing the queue.

@@ -1,6 +1,6 @@
 # 009 — Süreler view, matter search/filter, and a compact layout
 
-Status: Approved
+Status: Done
 
 ## Problem
 

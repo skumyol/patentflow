@@ -1,6 +1,6 @@
 # 003 — OCR pipeline (Qwen3.5-9B via OpenRouter)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

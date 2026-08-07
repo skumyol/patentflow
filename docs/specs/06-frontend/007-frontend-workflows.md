@@ -1,6 +1,6 @@
 # 007 — Frontend workflows (dashboard, upload, file detail, drafts)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

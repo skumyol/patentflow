@@ -74,3 +74,37 @@ Define retention rules for:
 - Are external LLM APIs permitted?
 - What KVKK consent or data-processing agreement is needed?
 - Which records must be retained for legal/audit reasons?
+
+---
+
+## Implementation status (2026-08-02)
+
+### Implemented
+
+- RBAC checked on every request through a single `require(...)` dependency.
+- Matter-level permissions (`restricted` + explicit grants).
+- Workspace isolation: cross-workspace rows resolve as not-found, never forbidden.
+- Client portal isolation enforced at the query level — internal notes, risk level, AI
+  confidence, and unapproved drafts never reach a portal template.
+- Audit events carry actor, timestamp, IP, action, target, old value, new value, and reason.
+- Passwords hashed with scrypt; session cookies signed, `SameSite=Lax`, `Secure` when
+  `PATENTFLOW_HTTPS_ONLY` is set.
+- Per-workspace AI kill switch: with `external_ai_allowed = false` no outbound model call is
+  made at all.
+- Secrets are read from the environment; nothing is committed.
+
+### Not implemented — required before production
+
+- **Encryption at rest** for stored documents.
+- **Virus scanning** on upload (DOC-OCR-001 specifies it in the pipeline).
+- **Retention and deletion policy** for matters, documents, prompts, logs, audit events, and
+  deleted users.
+- **Expiring client portal links** — the `expires_at` column exists; no flow issues links.
+- Rate limiting and brute-force protection on sign-in (failed attempts are audited only).
+- CSRF tokens on state-changing forms — currently mitigated only by `SameSite=Lax`.
+
+### Still open (legal, not engineering)
+
+- Does the client require on-premise deployment?
+- Are external LLM APIs permitted, and under what data-processing agreement?
+- Which records must be retained for legal or audit reasons?

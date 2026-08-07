@@ -1,6 +1,6 @@
 # 001 — Auth (JWT, local MVP)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

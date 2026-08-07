@@ -69,3 +69,15 @@ Import/Create Matter
 - Percentage of AI drafts accepted after human edit
 - User adoption: matters touched per day
 - Client status-question reduction
+
+---
+
+## Implementation status (2026-08-02)
+
+The core workflow above is implemented end to end: import or create a matter → upload a
+document → extract candidate facts → human review → create deadlines and drafts → human
+approval → export or share → audit trail. See the module table in `README.md`.
+
+Of the success metrics listed above, none are measured yet — `/reports` is specified
+(spec 018) but not built. Time-to-summarise, time-to-draft, adoption, and client-question
+reduction all need instrumentation that is not yet collected.

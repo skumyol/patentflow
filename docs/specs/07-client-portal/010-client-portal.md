@@ -1,6 +1,6 @@
 # 010 — Müvekkil Portalı (client portal)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

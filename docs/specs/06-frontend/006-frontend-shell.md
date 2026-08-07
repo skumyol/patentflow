@@ -1,6 +1,6 @@
 # 006 — Frontend shell (auth + layout)
 
-Status: Approved
+Status: Done
 
 ## Problem
 

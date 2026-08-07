@@ -1,6 +1,6 @@
 # 004 — Extraction parsing + deadline creation
 
-Status: Approved
+Status: Done
 
 ## Problem
 

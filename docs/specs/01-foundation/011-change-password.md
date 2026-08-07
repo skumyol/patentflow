@@ -1,6 +1,6 @@
 # 011 — Change own password
 
-Status: Approved
+Status: Done
 
 ## Problem
 

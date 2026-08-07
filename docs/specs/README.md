@@ -31,9 +31,12 @@ docs/specs/
   01-foundation/      auth, workspace
   02-matters/         matter/file CRUD
   03-documents/       upload, OCR
-  04-deadlines/       extraction, deadlines
+  04-deadlines/       extraction, deadlines, .ics export
+  09-integrations/    ETEBS tebliğ auto-ingest
   05-ai-drafts/       draft generation
   06-frontend/        shell, workflows, brand
+  07-client-portal/   client status view
+  08-reporting/       reports dashboard
   system/             cross-cutting (architecture, security, governance)
   README.md  template.md
 ```
