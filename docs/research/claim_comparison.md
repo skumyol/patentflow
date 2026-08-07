@@ -5,7 +5,7 @@ Feature ID: FEAT-INTEL-002
 
 > Ported from the archived spec repo
 > (`specs/modules/09_future_patent_intelligence/claim_comparison.md`).
-> Deferred to Phase 5. Not a build spec — see prerequisites in
+> Deferred to Phase 6 (patent intelligence). Not a build spec — see prerequisites in
 > `prior_art_search.md`.
 
 ## User story

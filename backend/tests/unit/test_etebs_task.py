@@ -54,6 +54,7 @@ class TestPullETEBSNotifications:
         firm_id = uuid.uuid4()
         mock_db = MagicMock()
         mock_session_fn.return_value = mock_db
+        mock_db.get_one.return_value.etebs_token = None  # fall back to env var
 
         # Should not raise, should not attempt any DB writes
         pull_etebs_notifications(str(firm_id))
@@ -82,6 +83,7 @@ class TestPullETEBSNotifications:
 
         mock_db = MagicMock()
         mock_session_fn.return_value = mock_db
+        mock_db.get_one.return_value.etebs_token = None  # fall back to env var
         # No existing file match, no duplicate
         mock_db.query.return_value.filter_by.return_value.first.return_value = None
         mock_db.query.return_value.filter.return_value.first.return_value = None
@@ -113,13 +115,16 @@ class TestPullETEBSNotifications:
 
         mock_db = MagicMock()
         mock_session_fn.return_value = mock_db
+        mock_db.get_one.return_value.etebs_token = None  # fall back to env var
         # Duplicate check returns True — evrak already ingested
         mock_db.query.return_value.filter.return_value.first.return_value = MagicMock()
 
         pull_etebs_notifications(str(firm_id))
 
-        # Should not add any new documents
-        mock_db.add.assert_not_called()
+        # Should not add any new documents — only the etebs.pull audit event.
+        added = [c for c in mock_db.add.call_args_list]
+        assert len(added) == 1  # the etebs.pull audit event only
+        mock_db.commit.assert_called_once()
 
     @patch("app.tasks._fetch_notifications", new_callable=AsyncMock)
     @patch("app.tasks._get_worker_session")
@@ -136,6 +141,7 @@ class TestPullETEBSNotifications:
 
         mock_db = MagicMock()
         mock_session_fn.return_value = mock_db
+        mock_db.get_one.return_value.etebs_token = None  # fall back to env var
 
         with pytest.raises(ETEBSTokenExpiredError):
             pull_etebs_notifications(str(firm_id))
@@ -164,6 +170,7 @@ class TestPullETEBSNotifications:
 
         mock_db = MagicMock()
         mock_session_fn.return_value = mock_db
+        mock_db.get_one.return_value.etebs_token = None  # fall back to env var
 
         existing_file = MagicMock()
         existing_file.id = uuid.uuid4()

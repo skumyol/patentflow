@@ -1,6 +1,6 @@
 # 025 — ETEBS token-paste + tebliğ dashboard
 
-Status: Draft
+Status: Done
 
 ## Problem
 
@@ -224,7 +224,7 @@ None. No new tables (the token is a column on `firms`); one migration adds
 justified by ADR-0012, not this spec. No ADR needed for a nullable column on
 an existing table.
 
-## Open questions
+## Resolved questions
 
 1. **Where exactly is the "web servis şifresi" generated in ETEBS?** The
    official documentation confirms the token is obtained from the ETEBS UI
@@ -243,11 +243,9 @@ an existing table.
    token entry is confirmed working, the fallback should be removed to avoid
    two sources of truth. Revisit trigger: after the first successful
    customer pull via the UI.
-4. **`last_pull_at` / `last_pull_summary` source.** Either read from the
-   latest `etebs.pull` audit event or add a lightweight `etebs_pull_status`
-   row. Audit-event read is simpler (no new table) but slightly more fragile
-   to query. Decide during implementation; both are internal to the status
-   endpoint and don't change the frontend contract.
+4. **`last_pull_at` / `last_pull_summary` source.** Read from the latest
+   `etebs.pull` audit event — no new table. The audit event already exists
+   from spec 019 and carries the pull summary in its payload.
 5. **Inbox row count / pagination.** At MVP volume (20–25 tebliğ/day, a few
    hundred rows retained) no pagination is needed. Revisit when a firm
    exceeds ~500 ingested tebliğ — same trigger as spec 009.

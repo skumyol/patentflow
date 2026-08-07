@@ -5,7 +5,7 @@ Feature ID: FEAT-INTEL-001
 
 > Ported from the archived spec repo
 > (`specs/modules/09_future_patent_intelligence/prior_art_search.md`).
-> Deferred to Phase 5. Not a build spec — prerequisites below must be met
+> Deferred to Phase 6 (patent intelligence). Not a build spec — prerequisites below must be met
 > before any feature spec is written.
 
 ## Purpose

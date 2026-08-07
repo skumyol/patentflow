@@ -104,17 +104,50 @@ Exit criteria:
 - Client can respond to requested actions.
 - Internal confidential notes are never exposed.
 
-## Phase 5 — Advanced Integrations and Patent Intelligence
+## Phase 5 — Operations automation (integration as core)
 
-Duration: TBD
-Status: **Partially implemented** — 019 (ETEBS tebliğ auto-ingest, Done). Remaining items are research/blocked.
+Duration: 4–6 weeks (overlaps Phase 3/4)
+Status: **In progress** — per ADR-0011 (integration as core product, not
+Phase 5). ETEBS retrieval is built; the surrounding workflow is being
+filled in.
+
+> **Reframing (ADR-0011):** the customer's highest-value workflow is not
+> AI drafting — it is `TÜRKPATENT tebligat → Marksoft → client email →
+> deadline/reminder → escalation`. Integration is core functionality, not
+> a future-phase add-on. This phase was renamed from "Advanced
+> Integrations and Patent Intelligence" to reflect that.
 
 Build:
 
-- [x] ETEBS tebliğ auto-ingest — spec 019 (Done: client, task, router, 22 tests)
-- [ ] Marksoft API/DB connector if permitted
-- [ ] EPATS workflow helper if legally/technically possible
-- [ ] Prior-art search assistant
-- [ ] Claim comparison assistant
+- [x] ETEBS tebliğ auto-ingest — spec 019 (Done: client, task, router, tests)
+      - **[ADR-0012]** one-download safety revision (persist-raw-then-parse,
+        two-phase task, `etebs_downloads` ledger) — spec 019 revised,
+        implementation pending.
+- [x] ETEBS token-paste + tebliğ dashboard — spec 025 (Done: per-firm
+      token storage, connected status with expiry countdown, tebliğ inbox
+      with triage tags, 14 integration tests + frontend rewrite).
+- [ ] Marksoft local connector — ADR-0010 (Proposed: outbound-HTTPS
+      connector on customer machine, matter cache for `DOSYA_NO` matching).
+- [ ] Client email automation from tebliğ workflow — blocked on spec 020
+      (email infra, ADR-0009).
+- [ ] Zero-miss reminder/escalation with audit trail — extends spec 021.
+
+Exit criteria (pilot target, per ADR-0011):
+
+- 25 tebligat processed in < 30 minutes of operator time, 0 silent failures.
+- Operator enters today's ETEBS token once → PatentFlow pulls, matches,
+  triages, and prepares client emails for approval.
+- Unmatched tebliğ go to an exception queue, not silent matter creation.
+
+## Phase 6 — Patent intelligence (research / blocked)
+
+Duration: TBD
+Status: Research only. Items here are not customer-validated as
+higher-value than the Phase 5 workflow.
+
+- [ ] EPATS workflow helper — `docs/research/epats_helper.md` (blocked on
+      legal approval; checklist/tracking only, no automated filing).
+- [ ] Prior-art search assistant — `docs/research/prior_art_search.md`
+- [ ] Claim comparison assistant — `docs/research/claim_comparison.md`
 - [ ] CPC/IPC suggestion
 - [ ] Portfolio analytics

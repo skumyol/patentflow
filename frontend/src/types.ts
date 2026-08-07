@@ -155,15 +155,45 @@ export interface ReportSummary {
   ai_drafts_accepted_share: number;
 }
 
-/** ETEBS tebliğ integration status (spec 019). */
+/** ETEBS tebliğ integration status (spec 025). */
+export interface ETEBSPullSummary {
+  ingested: number;
+  skipped: number;
+  failed: number;
+}
+
 export interface ETEBSStatus {
-  token_configured: boolean;
-  base_url: string;
+  connected: boolean;
+  token_set_at: string | null;
+  expires_at: string | null;
+  last_pull_at: string | null;
+  last_pull_summary: ETEBSPullSummary | null;
+}
+
+export interface ETEBSTokenAck {
+  set_at: string;
+  expires_at: string;
 }
 
 export interface ETEBSPullResponse {
   status: string;
   message: string;
+}
+
+export interface ETEBSInboxRow {
+  document_id: string;
+  evrak_no: string;
+  dosya_no: string;
+  dosya_turu: string;
+  belge_aciklamasi: string;
+  teblig_tarihi: string | null;
+  file_id: string | null;
+  application_no: string | null;
+  applicant: string | null;
+  processed_status: string;
+  action_hint: string | null;
+  deadline_date: string | null;
+  review_state: "needs_review" | "ready" | "urgent";
 }
 
 /** Deadline urgency counts for nav badge and dashboard alert (spec 022).
