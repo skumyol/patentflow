@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.audit import record_audit
 from app.core.database import get_db
 from app.core.settings import settings
 from app.models import Document, PatentFile
@@ -48,12 +49,13 @@ def like_pattern(term: str) -> str:
 def list_files(
     q: str | None = None,
     status: str | None = None,
+    ip_type: str | None = None,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Firm's files, newest first. `q` matches application_no/title/applicant;
-    `status` is an exact match. No firm_id filter here on purpose -- RLS
-    supplies it (ADR-0004)."""
+    `status` and `ip_type` are exact matches. No firm_id filter here on
+    purpose -- RLS supplies it (ADR-0004)."""
     query = db.query(PatentFile)
 
     if q:
@@ -67,6 +69,8 @@ def list_files(
         )
     if status:
         query = query.filter(PatentFile.status == status)
+    if ip_type:
+        query = query.filter(PatentFile.ip_type == ip_type)
 
     return query.order_by(PatentFile.created_at.desc()).all()
 
@@ -85,9 +89,19 @@ def create_file(
         priority_date=body.priority_date,
         applicant=body.applicant,
         inventor=body.inventor,
+        ip_type=body.ip_type,
     )
     db.add(file)
     db.flush()
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="file.create",
+        target_type="patent_file",
+        target_id=file.id,
+        metadata={"application_no": file.application_no},
+    )
     return file
 
 
@@ -111,6 +125,7 @@ def get_file(
         filing_date=file.filing_date,
         applicant=file.applicant,
         inventor=file.inventor,
+        ip_type=file.ip_type,
         created_at=file.created_at,
         documents=[DocumentOut.model_validate(d) for d in documents],
         deadlines=[DeadlineOut.model_validate(d) for d in deadlines],
@@ -130,6 +145,15 @@ def update_file(
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(file, field, value)
     db.flush()
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="file.update",
+        target_type="patent_file",
+        target_id=file.id,
+        metadata={"fields": list(body.model_dump(exclude_unset=True).keys())},
+    )
     return file
 
 
@@ -191,4 +215,13 @@ async def upload_document(
         firm_id=str(current_user.firm_id),
     )
 
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="document.upload",
+        target_type="document",
+        target_id=doc.id,
+        metadata={"file_id": str(file_id), "filename": file.filename},
+    )
     return doc

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.audit import record_audit
 from app.core.database import get_db
 from app.models import Firm, User
 from app.schemas import (
@@ -135,4 +136,15 @@ def change_password(
     user = db.get(User, current_user.id)
     user.password_hash = hash_password(body.new_password)
     db.flush()
+    # No password material in metadata -- the whole point is that the new/old
+    # password is never logged. The action + target is the audit record.
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="password.change",
+        target_type="user",
+        target_id=current_user.id,
+        metadata={},
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

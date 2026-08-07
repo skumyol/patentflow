@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     Date,
@@ -56,6 +56,10 @@ class PatentFile(Base):
     priority_date: Mapped[date | None] = mapped_column(Date)
     applicant: Mapped[str | None] = mapped_column(Text)
     inventor: Mapped[str | None] = mapped_column(Text)
+    # IP matter type (ADR-0008): patent | trademark | design | utility_model.
+    # Nullable — existing rows and CSV imports without a type column stay NULL.
+    # No CHECK constraint: TÜRKPATENT's IP type set is open.
+    ip_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     responsible_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     # The applicant's portal login, if they have one. NULL = no client can see
     # this file, which is the default and the safe direction (ADR-0007).
@@ -95,6 +99,14 @@ class Deadline(Base):
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(50), default="pending", server_default="pending")
     reminder_sent: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Explainability columns (spec 023 / ADR-005). All nullable so existing
+    # rows are unaffected — old deadlines have rule_id = NULL, confidence =
+    # NULL, and keep their existing status.
+    rule_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    basis_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    offset_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confidence: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    previous_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class AIDraft(Base):
@@ -131,6 +143,68 @@ class UserFeedback(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AuditEvent(Base):
+    """Append-only audit trail of who did what to which row (spec 014).
+
+    Tenant-scoped and staff-only: a client session sees zero rows under the
+    RLS policy (the same `firm_id AND staff-only` shape ADR-0007 uses for
+    documents/drafts/feedback). `metadata` is a reserved attribute name on a
+    SQLAlchemy declarative base (it holds the MetaData), so the Python
+    attribute is `payload` mapped to the `metadata` column.
+    """
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    payload: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, server_default="{}")
+    # Python-side default (not just server_default) so the ORM sets created_at
+    # before INSERT and doesn't use INSERT ... RETURNING to fetch it. RETURNING
+    # on an RLS table checks the SELECT policy's USING clause on the returned
+    # rows, and the staff-only SELECT policy would deny a client's
+    # password.change audit insert (spec 011 + 014). server_default stays for
+    # raw SQL inserts outside the ORM.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+
+
+class Email(Base):
+    """Outbound email log (spec 020 / ADR-0009).
+
+    Tenant-scoped via `firm_id`, covered by RLS (ADR-0004). Each row is one
+    email attempt: `queued` → `sent` / `failed` / `skipped`. The
+    `metadata` column (Python attribute `metadata_` to avoid the SQLAlchemy
+    reserved name) carries template-specific data like `deadline_id` and
+    `reminder_level` for deduplication (spec 021).
+    """
+
+    __tablename__ = "emails"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False)
+    to_address: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    template_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
+    smtp_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    smtp_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, server_default="{}")
+
+
 # Every table above except `firms` itself carries `firm_id` and is protected
 # by Postgres RLS -- see alembic/versions/0001_initial.py and
 # docs/adr/0004-tenant-isolation-row-level-security.md. Adding a new
@@ -144,4 +218,6 @@ TENANT_SCOPED_TABLES = (
     "deadlines",
     "ai_drafts",
     "user_feedback",
+    "audit_events",
+    "emails",
 )

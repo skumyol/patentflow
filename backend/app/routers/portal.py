@@ -17,6 +17,7 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.audit import record_audit
 from app.core.database import get_db
 from app.models import Deadline, PatentFile, User
 from app.schemas import (
@@ -65,6 +66,15 @@ def create_client(
     )
     db.add(client)
     db.flush()
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="client.create",
+        target_type="user",
+        target_id=client.id,
+        metadata={"email": client.email},
+    )
     return client
 
 
@@ -106,6 +116,15 @@ def assign_client(
 
     file.client_user_id = body.client_user_id
     db.flush()
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="file.assign_client",
+        target_type="patent_file",
+        target_id=file.id,
+        metadata={"client_user_id": str(body.client_user_id) if body.client_user_id else None},
+    )
     return file
 
 

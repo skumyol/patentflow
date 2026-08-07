@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from app.deadlines import DeadlineRule, find_rule
+
 if TYPE_CHECKING:
-    from app.models import Deadline
+    from app.models import Deadline, PatentFile
 
 _APPLICATION_NO_RE = re.compile(r"\b(\d{4}/\d{4,6})\b")
 _DATE_RE = re.compile(r"\b(\d{2})\.(\d{2})\.(\d{4})\b")
@@ -67,32 +69,101 @@ def extract(ocr_text: str) -> ExtractedData:
 
 
 def create_deadline_from_extraction(
-    file_id: uuid.UUID, parsed: ExtractedData
+    file_id: uuid.UUID,
+    parsed: ExtractedData,
+    file: PatentFile | None = None,
 ) -> Deadline | None:
-    """Returns None (no deadline row) if parsed.deadline_days is None.
-    Uses the most recent date in parsed.dates as the base, or today
-    if no dates were extracted."""
+    """Create a Deadline from extracted data, using the rule library (spec 023).
+
+    Decision tree (ADR-005):
+    1. Action matches a rule AND no explicit deadline_days: use the rule's
+       offset. Basis date comes from parsed.dates (most recent) or the file's
+       filing_date/priority_date if the rule's basis requires it. If the
+       basis date is missing, no deadline is created (resolved question: a
+       deadline from the wrong basis is worse than no deadline). Status =
+       needs_review if rule.legal_source is None, else pending. Confidence =
+       low (unverified) or high (verified).
+    2. deadline_days is present (text explicitly states the period): use the
+       extracted days + most recent extracted date. No rule applied
+       (rule_id = NULL). Status = pending. Confidence = medium.
+    3. Neither: returns None.
+    """
     from app.models import Deadline
 
-    if parsed.deadline_days is None:
-        return None
+    # Case 2: text explicitly states the deadline period — use it directly.
+    if parsed.deadline_days is not None:
+        if parsed.dates:
+            base_date = max(parsed.dates)
+        else:
+            base_date = datetime.now(UTC).date()
 
-    if parsed.dates:
-        base_date = max(parsed.dates)
-    else:
-        base_date = datetime.now(UTC).date()
+        due = base_date + timedelta(days=parsed.deadline_days)
 
-    due = base_date + timedelta(days=parsed.deadline_days)
+        return Deadline(
+            id=uuid.uuid4(),
+            file_id=file_id,
+            deadline_type=parsed.action or "genel",
+            due_date=due,
+            description=f"Çıkarılan süre: {parsed.deadline_days} gün",
+            status="pending",
+            rule_id=None,
+            basis_date=base_date,
+            offset_days=parsed.deadline_days,
+            confidence="medium",
+        )
 
-    return Deadline(
-        id=uuid.uuid4(),
-        file_id=file_id,
-        deadline_type=parsed.action or "genel",
-        due_date=due,
-        description=(
-            f"Çıkarılan süre: {parsed.deadline_days} gün"
-            if parsed.deadline_days
-            else None
-        ),
-        status="pending",
-    )
+    # Case 1: action matches a rule but no explicit period — use the rule.
+    rule = find_rule(parsed.action)
+    if rule is not None:
+        basis_date = _resolve_basis_date(rule, parsed, file)
+        if basis_date is None:
+            # Resolved question: if the basis date is missing, don't create
+            # a deadline computed from the wrong starting point.
+            return None
+
+        due = basis_date + timedelta(days=rule.offset_days)
+        is_verified = rule.legal_source is not None
+
+        return Deadline(
+            id=uuid.uuid4(),
+            file_id=file_id,
+            deadline_type=parsed.action or "genel",
+            due_date=due,
+            description=rule.description_tr,
+            status="pending" if is_verified else "needs_review",
+            rule_id=rule.rule_id,
+            basis_date=basis_date,
+            offset_days=rule.offset_days,
+            confidence="high" if is_verified else "low",
+        )
+
+    # Case 3: neither rule nor explicit period.
+    return None
+
+
+def _resolve_basis_date(
+    rule: DeadlineRule,
+    parsed: ExtractedData,
+    file: PatentFile | None,
+) -> date | None:
+    """Resolve the basis date for a rule-derived deadline.
+
+    For notification_date and publication_date, the date must come from the
+    extracted dates (OCR found it in the letter). For filing_date and
+    priority_date, the date comes from the patent_files row.
+
+    Returns None if the required basis date is not available — the caller
+    then creates no deadline rather than computing from the wrong basis.
+    """
+    if rule.basis in ("notification_date", "publication_date"):
+        if not parsed.dates:
+            return None
+        return max(parsed.dates)
+
+    if rule.basis == "filing_date":
+        return file.filing_date if file is not None else None
+
+    if rule.basis == "priority_date":
+        return file.priority_date if file is not None else None
+
+    return None

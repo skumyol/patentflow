@@ -64,10 +64,45 @@ class Settings(BaseSettings):
         "image/jpeg",
     }
 
+    # CSV matter import (spec 015). Hundreds of rows is kilobytes; 2 MB is
+    # thousands of rows, well past MVP scale, and bounds memory. Over this the
+    # import returns 413 rather than reading an arbitrarily large file.
+    max_csv_import_bytes: int = 2 * 1024 * 1024
+    allowed_csv_content_types: set[str] = {
+        "text/csv",
+        "application/vnd.ms-excel",
+        "application/csv",
+    }
+    # How long a preview session token remains valid before confirm (spec 015).
+    csv_import_preview_ttl_minutes: int = 10
+
     openrouter_api_key: str | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_vision_model: str = "qwen/qwen3.5-9b"
     openrouter_text_model: str = "qwen/qwen3.5-9b"
+
+    # ETEBS (Elektronik Tebligat) Web Service — spec 019.
+    # The token is obtained manually from the ETEBS UI and is valid for
+    # 24 hours. When unset, the ETEBS pull feature is disabled.
+    etebs_base_url: str = "https://epats.turkpatent.gov.tr/service/TP"
+    etebs_token: str | None = None
+
+    # SMTP relay for outbound email (spec 020 / ADR-0009). When smtp_host
+    # is unset, email tasks log a warning and mark the email as 'skipped'
+    # — development runs without an SMTP server.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "no-reply@patentflow.tr"
+    smtp_use_tls: bool = True
+    smtp_reply_to: str | None = None
+
+    # Deadline reminder engine (spec 021). Comma-separated days before
+    # due_date to send reminders. When reminder_recipient is None,
+    # reminders go to every staff user in the firm.
+    reminder_days: str = "30,14,7,1"
+    reminder_recipient: str | None = None
 
     @model_validator(mode="after")
     def _reject_dev_defaults_in_production(self) -> "Settings":

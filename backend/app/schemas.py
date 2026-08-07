@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
@@ -56,6 +57,7 @@ class PatentFileCreate(BaseModel):
     priority_date: date | None = None
     applicant: str | None = None
     inventor: str | None = None
+    ip_type: str | None = None
 
 
 class PatentFileUpdate(BaseModel):
@@ -64,6 +66,7 @@ class PatentFileUpdate(BaseModel):
     filing_date: date | None = None
     applicant: str | None = None
     inventor: str | None = None
+    ip_type: str | None = None
 
 
 class PatentFileOut(BaseModel):
@@ -76,6 +79,7 @@ class PatentFileOut(BaseModel):
     filing_date: date | None
     applicant: str | None
     inventor: str | None
+    ip_type: str | None
     # Which client login (if any) can see this file in the portal (spec 010).
     client_user_id: uuid.UUID | None = None
     created_at: datetime
@@ -102,6 +106,34 @@ class DeadlineOut(BaseModel):
     due_date: date
     description: str | None
     status: str
+    rule_id: str | None = None
+    basis_date: date | None = None
+    offset_days: int | None = None
+    confidence: str | None = None
+
+
+# The allowed deadline statuses (spec 013 + spec 023's needs_review). A
+# Literal, not a hand-rolled check, so Pydantic returns the standard 422
+# rather than a route-level raise — consistent with every other validated
+# field in the app.
+DeadlineStatus = Literal["pending", "needs_review", "completed", "cancelled"]
+
+
+class DeadlineCreate(BaseModel):
+    deadline_type: str
+    due_date: date
+    description: str | None = None
+    status: DeadlineStatus = "pending"
+
+
+class DeadlineUpdate(BaseModel):
+    deadline_type: str | None = None
+    due_date: date | None = None
+    description: str | None = None
+    status: DeadlineStatus | None = None
+    # Required when overriding a rule-derived due_date (spec 023 / ADR-005
+    # point 4). Ignored for manual deadlines (rule_id = NULL).
+    reason: str | None = None
 
 
 class DeadlineWithFileOut(BaseModel):
@@ -116,6 +148,27 @@ class DeadlineWithFileOut(BaseModel):
     status: str
     application_no: str
     file_title: str | None
+
+
+class DeadlineReviewOut(DeadlineWithFileOut):
+    """A needs_review deadline with explainability fields (spec 023).
+    Extends DeadlineWithFileOut so the review queue row renders the same
+    file context as a normal list row, plus the rule/basis/offset/confidence
+    that explains why the engine suggested this deadline."""
+
+    rule_id: str | None
+    basis_date: date | None
+    offset_days: int | None
+    confidence: str | None
+    rule_description_tr: str | None
+
+
+class DeadlineApprove(BaseModel):
+    """Approve a reviewed deadline, optionally overriding the suggested date
+    (spec 023). If due_date is provided and differs, the current due_date is
+    saved to previous_due_date before the update."""
+
+    due_date: date | None = None
 
 
 class PortalFileOut(BaseModel):
@@ -147,6 +200,16 @@ class DraftCreate(BaseModel):
     params: dict = {}
 
 
+class DraftUpdate(BaseModel):
+    """Edit/approve/reject a draft (spec 016). `output_text` alone saves an
+    in-progress edit (status stays ready); `status` approves or rejects. Both
+    can be sent together -- approving with an edited text stores the edited
+    version atomically."""
+
+    output_text: str | None = None
+    status: Literal["approved", "rejected"] | None = None
+
+
 class DraftOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -155,3 +218,73 @@ class DraftOut(BaseModel):
     output_text: str | None
     status: str
     created_at: datetime
+
+
+class AuditEventOut(BaseModel):
+    """One audit trail row. `actor_email` is joined from `users` (NULL for
+    system actions like extraction); `metadata` mirrors the `audit_events.
+    metadata` JSONB column (the model attribute is `payload` because
+    `metadata` is reserved on a SQLAlchemy declarative base)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    actor_user_id: uuid.UUID | None
+    actor_email: str | None
+    action: str
+    target_type: str
+    target_id: uuid.UUID | None
+    metadata: dict
+    created_at: datetime
+
+
+class ImportRowResult(BaseModel):
+    row_number: int
+    application_no: str | None
+    title: str | None
+    filing_date: date | None
+    applicant: str | None
+    inventor: str | None
+    ip_type: str | None
+    valid: bool
+    errors: list[str]
+
+
+class ImportPreview(BaseModel):
+    total_rows: int
+    valid_rows: int
+    invalid_rows: int
+    duplicates: int
+    rows: list[ImportRowResult]
+    session_token: str
+    error: str | None = None
+
+
+class ImportResult(BaseModel):
+    created: int
+    file_ids: list[uuid.UUID]
+
+
+class ReportSummary(BaseModel):
+    """Firm-wide operational metrics (spec 018). Every figure is computed
+    from RLS-scoped queries — no firm_id filter, RLS supplies it."""
+
+    matters_by_status: dict[str, int]
+    overdue_deadlines: int
+    deadlines_due_within_30_days: int
+    ai_drafts_by_state: dict[str, int]
+    ai_drafts_accepted_share: float
+
+
+class DeadlineUrgencyOut(BaseModel):
+    """Urgency counts for nav badge and dashboard alert (spec 022).
+
+    Each count is independent (not cumulative): `due_within_7_days` excludes
+    today and overdue; `due_within_30_days` excludes the 7-day window. The
+    frontend sums the ones it wants for badge display.
+    """
+
+    overdue: int
+    due_today: int
+    due_within_7_days: int
+    due_within_30_days: int

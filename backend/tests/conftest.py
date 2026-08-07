@@ -15,6 +15,8 @@ from app.core.settings import settings  # noqa: E402
 # patent_files/users up to firms). Shared so the integration tests cannot drift
 # apart on it.
 TABLES_IN_DELETE_ORDER = (
+    "audit_events",   # references users/patent_files/documents/deadlines/ai_drafts
+    "emails",         # references firms only, but deleted after audit_events for ordering safety
     "user_feedback",
     "ai_drafts",
     "deadlines",
