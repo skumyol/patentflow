@@ -23,16 +23,19 @@ Deliverables:
 ## Phase 1 — MVP Foundation
 
 Duration: 4–6 weeks
+Status: **Done** (specs 001, 002, 006–008, 011–015)
 
 Build:
 
-- Auth and firm workspace
-- Matter list
-- Patent matter cockpit
-- Document upload
-- Manual deadline entry
-- Audit log
-- CSV import
+- [x] Auth and firm workspace — spec 001
+- [x] Matter list — spec 002
+- [x] Patent matter cockpit — specs 002, 007
+- [x] Document upload — specs 002, 003
+- [x] Manual deadline entry — spec 013
+- [x] Audit log — spec 014
+- [x] CSV import — spec 015
+- [x] Change own password — specs 011, 012
+- [x] Reports dashboard — spec 018 (cross-cutting; surfaced here as it ships with the foundation)
 
 Exit criteria:
 
@@ -43,16 +46,17 @@ Exit criteria:
 ## Phase 2 — AI Draft Studio + Parser
 
 Duration: 4–6 weeks
+Status: **Done** (specs 003, 004, 005, 016)
 
 Build:
 
-- Official-letter extraction
-- Deadline/action extraction
-- AI Draft Studio
-- Turkish petition template engine
-- Client email generator
-- Source-linked draft review
-- Human approval workflow
+- [x] Official-letter extraction — spec 003 (OCR via Qwen3.5-9B)
+- [x] Deadline/action extraction — spec 004
+- [x] AI Draft Studio — spec 005
+- [x] Turkish petition template engine — spec 005 (3 templates)
+- [x] Client email generator — spec 005
+- [x] Source-linked draft review — spec 016
+- [x] Human approval workflow — specs 005, 016 (pending → ready, no export without approval)
 
 Exit criteria:
 
@@ -63,15 +67,17 @@ Exit criteria:
 ## Phase 3 — Deadline Rule Engine
 
 Duration: 4–8 weeks
+Status: **Partially implemented** — 017 (.ics export, Done), 022 (urgency alerts, Done), 023 (rule library + explainability + review queue, Done). Reminder engine still blocked on email infra (spec 020).
 
 Build:
 
-- Deadline rule library
-- Rule explainability
-- Reminder engine
-- Calendar integration
-- Fee/renewal tracking
-- Review queue for low-confidence deadlines
+- [x] Deadline rule library — spec 023 (Done)
+- [x] Rule explainability — spec 023 (Done)
+- [ ] Reminder engine — specs 020 (email infra) + 021 (reminder engine) written, awaiting approval (ADR-0009)
+- [x] Calendar integration — spec 017 (.ics export, Done)
+- [ ] Fee/renewal tracking — no spec yet (needs attorney-verified rules)
+- [x] Review queue for low-confidence deadlines — spec 023 (Done)
+- [x] In-app deadline urgency alerts — spec 022 (Done)
 
 Exit criteria:
 
@@ -82,14 +88,15 @@ Exit criteria:
 ## Phase 4 — Client Portal
 
 Duration: 4–6 weeks
+Status: **Done** (spec 010, ADR-0007 — client portal access as a second RLS dimension)
 
 Build:
 
-- Client portfolio view
-- Matter status page
-- Action requests
-- Document sharing
-- Client approval/rejection flow
+- [x] Client portfolio view — spec 010
+- [x] Matter status page — spec 010
+- [x] Action requests — spec 010
+- [x] Document sharing — spec 010 (approved documents only)
+- [x] Client approval/rejection flow — spec 010
 
 Exit criteria:
 
@@ -100,12 +107,14 @@ Exit criteria:
 ## Phase 5 — Advanced Integrations and Patent Intelligence
 
 Duration: TBD
+Status: **Partially implemented** — 019 (ETEBS tebliğ auto-ingest, Done). Remaining items are research/blocked.
 
-Potential scope:
+Build:
 
-- Marksoft API/DB connector if permitted
-- EPATS workflow helper if legally/technically possible
-- Prior-art search assistant
-- Claim comparison assistant
-- CPC/IPC suggestion
-- Portfolio analytics
+- [x] ETEBS tebliğ auto-ingest — spec 019 (Done: client, task, router, 22 tests)
+- [ ] Marksoft API/DB connector if permitted
+- [ ] EPATS workflow helper if legally/technically possible
+- [ ] Prior-art search assistant
+- [ ] Claim comparison assistant
+- [ ] CPC/IPC suggestion
+- [ ] Portfolio analytics

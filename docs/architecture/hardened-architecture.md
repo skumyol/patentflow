@@ -21,10 +21,10 @@ numbers; check that file first.
 | Observability | stdout logs + whatever the VPS host gives you | Prometheus/Grafana/ELK — pick **one**, when you have enough traffic that grepping logs stops working |
 | Multi-tenancy | Postgres Row-Level Security, enforced from the first table | — this is not deferred; see [ADR-0004](../adr/0004-tenant-isolation-row-level-security.md) |
 
-Fine-tuning, client portal, billing, i18n, multi-region: not planned here at
-all. They get a spec the day there's a validated need (a second paying firm,
-a measured accuracy gap RAG+prompting can't close, etc.), not on a week
-number.
+Fine-tuning, billing, i18n, multi-region: not planned here at all. They get
+a spec the day there's a validated need (a second paying firm, a measured
+accuracy gap RAG+prompting can't close, etc.), not on a week number. The
+client portal *was* in this list but shipped as spec 010 / ADR-0007.
 
 ## Non-negotiable from day one (not phased in later)
 

@@ -15,9 +15,10 @@ releases) moves too fast for a pin to stay correct for long.
 | TypeScript | **7.0** GA | Native Go port of the compiler, ~10x faster full builds/type-checks (shipped July 8, 2026). **Caveat below — read before pinning.** | 2026-08-02 |
 | React | **19** (19.2.x) | Current stable; been out well over a year, safe for production. | 2026-08-02 |
 | Tailwind CSS | **v4** (4.3.x) | Current major. Config model changed from `tailwind.config.js` to CSS-based `@theme` — don't scaffold from a v3-era tutorial. | 2026-08-02 |
+| Vite | **8.2.x** | Current major; native Go-based TS 7 stripping via esbuild (Vite's own build doesn't invoke `tsc`). Pinned in `frontend/package.json`. | 2026-08-02 |
 | Qwen3.5-9B | — | Confirmed real and current: Alibaba shipped the Qwen3.5 Small series (0.8B–9B) in March 2026. The original plan's model choice needs no change. | 2026-08-02 |
 | vLLM | not pinned | Self-hosted serving is gated behind [ADR-0003](0003-mvp-deployment-vps-not-k8s.md)'s revisit trigger — it's months out and the project ships frequent releases (one was yanked in July 2026 for a tensor-parallelism bug). Pin the latest stable when that spec is actually written. | 2026-08-02 |
-| FastAPI | not pinned to a patch | Ships point releases every few weeks. Pin the latest `0.13x` in `pyproject.toml` at implementation time — a hardcoded number in a doc goes stale in a month. | 2026-08-02 |
+| FastAPI | not pinned to a patch | Ships point releases every few weeks. Pinned at `>=0.141.1` in `pyproject.toml` (the 0.14x line) — a hardcoded number in a doc goes stale in a month. | 2026-08-02 |
 
 ## TypeScript 7 caveat — don't skip this
 
