@@ -28,6 +28,9 @@ need to guess whether a decision is still current, they check the trigger.
 - [0010 — Marksoft local connector architecture](0010-marksoft-local-connector.md)
 - [0011 — Integration as core product, not Phase 5](0011-integration-as-core-not-phase-5.md)
 - [0012 — ETEBS one-download safety: persist-raw-then-parse](0012-etebs-one-download-safety.md)
+- [0013 — Human-initiated ETEBS entry via e-imza](0013-human-initiated-etebs-eimza.md) — **Proposed, pending attorney confirmation**
+- [0015 — Expanded email architecture: per-firm SMTP, HTML, hosted API option](0015-expanded-email-architecture.md)
+- [0016 — SMS gateway: iletiMerkezi](0016-sms-gateway-iletimerkezi.md)
 
 ### Imported from the spec repo (`ADR-NNN-` naming)
 

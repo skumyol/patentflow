@@ -1,6 +1,12 @@
 # 021 — Deadline reminder engine
 
-Status: Done
+Status: In progress (revision for ADR-0016: SMS notifications)
+
+> **Revision note (ADR-0016):** the original spec sent email reminders
+> only. ADR-0016 adds SMS as a second notification channel for critical
+> reminder levels (7-day, 1-day, overdue). SMS is not a replacement for
+> email — both channels fire for the same deadline. The deduplication
+> logic extends to cover both channels independently.
 
 ## Problem
 
@@ -8,16 +14,16 @@ Deadlines have a `reminder_sent` column that has never been used. There is
 no mechanism to notify firm staff before a deadline is due. Spec 022
 handles in-app urgency alerts (visual + sound), but that only works when
 the user is looking at the app. Email reminders reach the user when they're
-not logged in — which is most of the time.
+not logged in — which is most of the time. SMS reminders reach the user
+within seconds regardless of whether they're at their computer.
 
 This spec builds a daily Procrastinate task that scans for deadlines
 approaching their due date and sends reminder emails via the spec 020
-email pipeline. It also handles overdue escalation.
+email pipeline and SMS via the spec 020 SMS gateway (ADR-0016). It also
+handles overdue escalation.
 
 ## Non-goals
 
-- **No SMS notifications.** Email only for MVP. SMS requires a Turkish SMS
-  gateway provider and a separate ADR.
 - **No client-facing reminders.** Reminders go to firm staff only. Clients
   see deadlines through the client portal (spec 010); reminding clients
   directly is the firm's responsibility, not PatentFlow's.
@@ -28,12 +34,15 @@ email pipeline. It also handles overdue escalation.
   configured by the operator. A firm-admin settings page is V2.
 - **No re-notification of the same urgency level.** Once a 7-day reminder
   is sent, the 7-day reminder is not re-sent. The `reminder_sent` column
-  tracks whether *any* reminder has been sent; the email log tracks
-  which specific reminder levels were sent.
+  tracks whether *any* reminder has been sent; the email and SMS logs
+  track which specific reminder levels were sent on each channel.
 - **No weekend/holiday skipping.** The task runs daily and sends reminders
   regardless of whether the due date falls on a weekend. Turkish official
   holidays are not considered — a deadline due on a Sunday is still due
   on Sunday.
+- **No SMS for 30-day and 14-day reminders.** SMS is reserved for urgent
+  levels (7-day, 1-day, overdue). Early reminders are email-only to
+  avoid SMS cost for low-urgency notifications.
 
 ## Interface / contract
 
@@ -47,6 +56,11 @@ reminder_days: str = "30,14,7,1"
 # Who receives reminder emails. If None, reminders are sent to every
 # staff user in the firm. A specific address overrides this.
 reminder_recipient: str | None = None
+
+# SMS reminder levels: which reminder levels also send SMS.
+# Comma-separated. Default: "7,1" (7-day and 1-day get SMS; 30/14 are
+# email-only). Overdue always sends SMS.
+sms_reminder_levels: str = "7,1"
 ```
 
 ### Reminder logic — `app/reminders.py` (new module)
@@ -112,7 +126,11 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
     2. Query deadlines needing reminders today.
     3. For each candidate: render template, call send_email, record
        reminder level in emails.metadata.
-    4. Update deadline.reminder_sent = True after the first reminder.
+    4. **[ADR-0016]** If the reminder level is in sms_reminder_levels
+       (or the deadline is overdue), also call send_sms for each staff
+       user with a phone number. Record reminder level in
+       sms_messages.metadata.
+    5. Update deadline.reminder_sent = True after the first reminder.
     """
 ```
 
@@ -180,6 +198,16 @@ existing in-app urgency alerts (spec 022) handle the visual side.
 - [ ] When `smtp_host` is unset, reminders are logged as `skipped` (not
       `failed`), and the deadline's `reminder_sent` is still set to True
       (to prevent a flood of skipped emails on the next run).
+- [ ] **[ADR-0016]** A 7-day or 1-day deadline triggers both an email
+      and an SMS (if the staff user has a phone number and SMS is
+      configured).
+- [ ] **[ADR-0016]** A 30-day or 14-day deadline triggers email only
+      (no SMS).
+- [ ] **[ADR-0016]** An overdue deadline triggers both email and SMS.
+- [ ] **[ADR-0016]** SMS deduplication: a 7-day SMS already sent is not
+      re-sent, even if the email deduplication check is independent.
+- [ ] **[ADR-0016]** When `sms_api_key` is unset, SMS is logged as
+      `skipped` (not `failed`), and email still sends normally.
 
 ## Test plan
 

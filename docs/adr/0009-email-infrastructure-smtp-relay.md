@@ -1,6 +1,13 @@
 # 0009 — Email infrastructure: configurable SMTP relay
 
-Status: Accepted
+Status: Accepted (revised by ADR-0015 — see below)
+
+> **Revision note (ADR-0015):** the original decision established SMTP
+> relay as the base architecture. ADR-0015 expands this with per-firm
+> SMTP credentials, HTML email support, and a documented path to a
+> hosted API provider. The SMTP-relay base and KVKK reasoning in this
+> ADR remain valid; ADR-0015 adds capability on top, it does not
+> reverse the base decision.
 
 ## Context
 
