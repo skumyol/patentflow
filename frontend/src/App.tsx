@@ -1,11 +1,14 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { homeFor, ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuditPage } from "./pages/AuditPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeadlinesPage } from "./pages/DeadlinesPage";
+import { ETEBSPage } from "./pages/ETEBSPage";
 import { FileDetailPage } from "./pages/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 /** Unknown path → the signed-in role's own home. A fixed /dashboard fallback
@@ -36,6 +39,30 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <DeadlinesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/audit"
+            element={
+              <ProtectedRoute>
+                <AuditPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/etebs"
+            element={
+              <ProtectedRoute>
+                <ETEBSPage />
               </ProtectedRoute>
             }
           />

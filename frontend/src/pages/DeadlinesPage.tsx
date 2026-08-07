@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AppShell } from "../components/AppShell";
 import { StatusTag } from "../components/StatusTag";
-import { apiClient } from "../lib/apiClient";
+import { apiBaseUrl, apiClient, getToken } from "../lib/apiClient";
 import {
   DEADLINE_GROUP_LABELS,
   DEADLINE_GROUP_ORDER,
@@ -59,21 +59,33 @@ export function DeadlinesPage() {
           <h1 className="text-xl font-semibold tracking-tight text-ink">
             Süreler
           </h1>
-          <div className="flex gap-1.5">
-            {FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => setStatusFilter(filter.value)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  statusFilter === filter.value
-                    ? "bg-accent text-cream"
-                    : "border border-line bg-card text-muted hover:text-ink"
-                }`}
+          <div className="flex items-center gap-2">
+            {/* ICS calendar export (spec 017) — calendar clients need the
+                token in the query string since they can't set headers. */}
+            {getToken() && (
+              <a
+                href={`${apiBaseUrl()}/deadlines.ics?token=${getToken()}`}
+                className="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
               >
-                {filter.label}
-              </button>
-            ))}
+                Takvime Aktar
+              </a>
+            )}
+            <div className="flex gap-1.5">
+              {FILTERS.map((filter) => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  onClick={() => setStatusFilter(filter.value)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    statusFilter === filter.value
+                      ? "bg-accent text-cream"
+                      : "border border-line bg-card text-muted hover:text-ink"
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -96,6 +108,9 @@ export function DeadlinesPage() {
                   <div className="mb-1.5 flex items-baseline gap-2">
                     <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
                       {DEADLINE_GROUP_LABELS[key]}
+                      {key === "geciken" && (
+                        <span className="ml-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500 align-middle" />
+                      )}
                     </h2>
                     <span className="text-[11px] text-muted/70">
                       {groups[key].length}

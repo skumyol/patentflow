@@ -36,6 +36,9 @@ export interface FileRecord {
   filing_date: string | null;
   applicant: string | null;
   inventor: string | null;
+  // IP matter type (ADR-0008): patent | trademark | design | utility_model.
+  // Null = unspecified (legacy rows, CSV without ip_type column).
+  ip_type: string | null;
   // Which client login can see this file in the portal; null = none (spec 010).
   client_user_id: string | null;
   created_at: string;
@@ -79,7 +82,13 @@ export interface FileDetail extends FileRecord {
 
 export type TemplateName = "itiraz" | "savunma" | "email";
 
-export type DraftStatus = "pending" | "ready" | "failed" | string;
+export type DraftStatus =
+  | "pending"
+  | "ready"
+  | "failed"
+  | "approved"
+  | "rejected"
+  | string;
 
 export interface DraftRecord {
   id: string;
@@ -96,3 +105,72 @@ export type WsMessage =
       processed_status: ProcessedStatus;
     }
   | { type: "draft_ready"; draft_id: string; file_id: string };
+
+/** One audit trail row, from `GET /audit` (spec 014). `actor_email` is null
+ * for system actions (extraction); `metadata` is a free-form JSONB blob. */
+export interface AuditEvent {
+  id: string;
+  actor_user_id: string | null;
+  actor_email: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+/** One parsed CSV row from `POST /files/import` preview (spec 015). */
+export interface ImportRowResult {
+  row_number: number;
+  application_no: string | null;
+  title: string | null;
+  filing_date: string | null;
+  applicant: string | null;
+  inventor: string | null;
+  valid: boolean;
+  errors: string[];
+}
+
+export interface ImportPreview {
+  total_rows: number;
+  valid_rows: number;
+  invalid_rows: number;
+  duplicates: number;
+  rows: ImportRowResult[];
+  session_token: string;
+  error: string | null;
+}
+
+export interface ImportResult {
+  created: number;
+  file_ids: string[];
+}
+
+/** Firm-wide operational metrics from `GET /reports` (spec 018). */
+export interface ReportSummary {
+  matters_by_status: Record<string, number>;
+  overdue_deadlines: number;
+  deadlines_due_within_30_days: number;
+  ai_drafts_by_state: Record<string, number>;
+  ai_drafts_accepted_share: number;
+}
+
+/** ETEBS tebliğ integration status (spec 019). */
+export interface ETEBSStatus {
+  token_configured: boolean;
+  base_url: string;
+}
+
+export interface ETEBSPullResponse {
+  status: string;
+  message: string;
+}
+
+/** Deadline urgency counts for nav badge and dashboard alert (spec 022).
+ * Each count is independent (not cumulative). */
+export interface DeadlineUrgency {
+  overdue: number;
+  due_today: number;
+  due_within_7_days: number;
+  due_within_30_days: number;
+}

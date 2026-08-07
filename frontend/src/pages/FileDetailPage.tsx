@@ -1,11 +1,12 @@
 import {
   type ChangeEvent,
   Fragment,
+  type SubmitEvent,
   useCallback,
   useEffect,
   useState,
 } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { AIBox } from "../components/AIBox";
 import { AppShell } from "../components/AppShell";
 import { DeadlineRow } from "../components/DeadlineRow";
@@ -21,11 +22,13 @@ import {
   extractedFieldOrder,
   fileStatusLabel,
   formatDate,
+  ipTypeLabel,
   statusTagFor,
 } from "../lib/status";
 import { subscribeWebSocket } from "../lib/ws";
 import type {
   ClientAccount,
+  DeadlineRecord,
   DraftRecord,
   FileDetail,
   TemplateName,
@@ -75,8 +78,30 @@ export function FileDetailPage() {
     null,
   );
   const [draftError, setDraftError] = useState<string | null>(null);
+  // Draft review (spec 016): per-draft editable text + review state.
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
   const [clients, setClients] = useState<ClientAccount[]>([]);
   const [assignError, setAssignError] = useState<string | null>(null);
+  // Manual deadline create/edit (spec 013). The file detail page is
+  // staff-only (ProtectedRoute defaults to staff; clients are redirected to
+  // /portal), so these controls need no role gate here.
+  const [showDeadlineForm, setShowDeadlineForm] = useState(false);
+  const [deadlineForm, setDeadlineForm] = useState({
+    deadline_type: "",
+    due_date: "",
+    description: "",
+  });
+  const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  const [editingDeadlineId, setEditingDeadlineId] = useState<string | null>(
+    null,
+  );
+  const [editForm, setEditForm] = useState({
+    deadline_type: "",
+    due_date: "",
+    description: "",
+    status: "",
+  });
 
   const loadFile = useCallback(() => {
     if (!id) return;
@@ -190,6 +215,154 @@ export function FileDetailPage() {
     await navigator.clipboard.writeText(text);
   }
 
+  // --- Draft review (spec 016) ---
+
+  function startEditDraft(draft: DraftRecord) {
+    setEditingDraftId(draft.id);
+    setEditText(draft.output_text ?? "");
+  }
+
+  async function saveDraftEdit(draft: DraftRecord) {
+    try {
+      const updated = await apiClient.patch<DraftRecord>(
+        `/drafts/${draft.id}`,
+        { output_text: editText },
+      );
+      setDrafts((prev) => prev.map((d) => (d.id === draft.id ? updated : d)));
+      setEditingDraftId(null);
+    } catch {
+      setDraftError("Taslak kaydedilemedi.");
+    }
+  }
+
+  async function reviewDraft(
+    draft: DraftRecord,
+    nextStatus: "approved" | "rejected",
+  ) {
+    // If editing, send the edited text with the status so the approved text
+    // is the edited version (atomic on the backend).
+    const payload: { status: "approved" | "rejected"; output_text?: string } = {
+      status: nextStatus,
+    };
+    if (editingDraftId === draft.id) {
+      payload.output_text = editText;
+    }
+    try {
+      const updated = await apiClient.patch<DraftRecord>(
+        `/drafts/${draft.id}`,
+        payload,
+      );
+      setDrafts((prev) => prev.map((d) => (d.id === draft.id ? updated : d)));
+      setEditingDraftId(null);
+    } catch {
+      setDraftError(
+        nextStatus === "approved"
+          ? "Taslak onaylanamadı."
+          : "Taslak reddedilemedi.",
+      );
+    }
+  }
+
+  async function handleCreateDeadline(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!id) return;
+    setDeadlineError(null);
+    try {
+      const created = await apiClient.post<DeadlineRecord>(
+        `/files/${id}/deadlines`,
+        {
+          deadline_type: deadlineForm.deadline_type,
+          due_date: deadlineForm.due_date,
+          description: deadlineForm.description || undefined,
+        },
+      );
+      setFile((prev) =>
+        prev ? { ...prev, deadlines: [...prev.deadlines, created] } : prev,
+      );
+      setDeadlineForm({ deadline_type: "", due_date: "", description: "" });
+      setShowDeadlineForm(false);
+    } catch {
+      setDeadlineError("Süre eklenemedi.");
+    }
+  }
+
+  function startEditDeadline(deadline: DeadlineRecord) {
+    setEditingDeadlineId(deadline.id);
+    setEditForm({
+      deadline_type: deadline.deadline_type,
+      due_date: deadline.due_date,
+      description: deadline.description ?? "",
+      status: deadline.status,
+    });
+  }
+
+  async function handleUpdateDeadline(deadlineId: string) {
+    setDeadlineError(null);
+    try {
+      const updated = await apiClient.patch<DeadlineRecord>(
+        `/deadlines/${deadlineId}`,
+        {
+          deadline_type: editForm.deadline_type,
+          due_date: editForm.due_date,
+          description: editForm.description || undefined,
+          status: editForm.status,
+        },
+      );
+      setFile((prev) =>
+        prev
+          ? {
+              ...prev,
+              deadlines: prev.deadlines.map((d) =>
+                d.id === deadlineId ? updated : d,
+              ),
+            }
+          : prev,
+      );
+      setEditingDeadlineId(null);
+    } catch {
+      setDeadlineError("Süre güncellenemedi.");
+    }
+  }
+
+  async function handleDeadlineStatus(
+    deadline: DeadlineRecord,
+    nextStatus: "completed" | "cancelled" | "pending",
+  ) {
+    // Optimistic update, rollback on error — same pattern as the client
+    // assign select. A stuck "Tamamlandı" tag that the server rejected is
+    // worse than a brief flash back.
+    setFile((prev) =>
+      prev
+        ? {
+            ...prev,
+            deadlines: prev.deadlines.map((d) =>
+              d.id === deadline.id ? { ...d, status: nextStatus } : d,
+            ),
+          }
+        : prev,
+    );
+    try {
+      const updated = await apiClient.patch<DeadlineRecord>(
+        `/deadlines/${deadline.id}`,
+        { status: nextStatus },
+      );
+      setFile((prev) =>
+        prev
+          ? {
+              ...prev,
+              deadlines: prev.deadlines.map((d) =>
+                d.id === deadline.id ? updated : d,
+              ),
+            }
+          : prev,
+      );
+    } catch {
+      // Roll back to the pre-patch state by reloading.
+      loadFile();
+      setDeadlineError("Süre durumu güncellenemedi.");
+    }
+  }
+
   if (loading) {
     return (
       <AppShell>
@@ -213,9 +386,20 @@ export function FileDetailPage() {
         <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
           <h1 className="text-lg font-semibold text-ink">
             {file.title ?? "İsimsiz dosya"}
+            <Link
+              to={`/audit?target_id=${file.id}&target_type=patent_file`}
+              className="ml-3 align-middle text-xs font-normal text-muted hover:text-accent"
+            >
+              Denetim
+            </Link>
           </h1>
           <p className="mt-1 text-sm text-muted">
             {file.application_no} · {fileStatusLabel(file.status)}
+            {ipTypeLabel(file.ip_type) && (
+              <span className="ml-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
+                {ipTypeLabel(file.ip_type)}
+              </span>
+            )}
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-ink">
             <div>
@@ -323,8 +507,98 @@ export function FileDetailPage() {
 
         {/* Deadlines */}
         <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-ink">Süreler</h2>
-          {file.deadlines.length === 0 ? (
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-ink">Süreler</h2>
+            {!showDeadlineForm && (
+              <button
+                type="button"
+                onClick={() => setShowDeadlineForm(true)}
+                className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+              >
+                Süre ekle
+              </button>
+            )}
+          </div>
+
+          {/* Inline create form (spec 013). */}
+          {showDeadlineForm && (
+            <form
+              onSubmit={handleCreateDeadline}
+              className="mb-4 grid grid-cols-1 gap-3 rounded-[14px] border border-line bg-cream/40 p-3 sm:grid-cols-2"
+            >
+              <label className="block text-sm">
+                <span className="mb-1 block text-muted">
+                  Süre türü<span className="text-danger"> *</span>
+                </span>
+                <input
+                  required
+                  value={deadlineForm.deadline_type}
+                  onChange={(e) =>
+                    setDeadlineForm({
+                      ...deadlineForm,
+                      deadline_type: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block text-muted">
+                  Son tarih<span className="text-danger"> *</span>
+                </span>
+                <input
+                  type="date"
+                  required
+                  value={deadlineForm.due_date}
+                  onChange={(e) =>
+                    setDeadlineForm({
+                      ...deadlineForm,
+                      due_date: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </label>
+              <label className="block text-sm sm:col-span-2">
+                <span className="mb-1 block text-muted">Açıklama</span>
+                <input
+                  value={deadlineForm.description}
+                  onChange={(e) =>
+                    setDeadlineForm({
+                      ...deadlineForm,
+                      description: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </label>
+              <div className="flex gap-2 sm:col-span-2">
+                <button
+                  type="submit"
+                  className="rounded-[14px] bg-accent px-4 py-2 text-sm font-medium text-cream hover:bg-accent/90"
+                >
+                  Ekle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeadlineForm(false);
+                    setDeadlineForm({
+                      deadline_type: "",
+                      due_date: "",
+                      description: "",
+                    });
+                    setDeadlineError(null);
+                  }}
+                  className="rounded-[14px] border border-line px-4 py-2 text-sm text-muted hover:text-ink"
+                >
+                  İptal
+                </button>
+              </div>
+            </form>
+          )}
+
+          {file.deadlines.length === 0 && !showDeadlineForm ? (
             <p className="text-sm text-muted">Henüz süre yok.</p>
           ) : (
             <div className="space-y-2.5">
@@ -332,22 +606,125 @@ export function FileDetailPage() {
                   ones is the failure this screen exists to catch. */}
               {[...file.deadlines].sort(compareDeadlines).map((deadline) => {
                 const tag = deadlineTagFor(deadline.status, deadline.due_date);
+                const isEditing = editingDeadlineId === deadline.id;
+                const isPending = deadline.status === "pending";
                 return (
-                  <DeadlineRow
-                    key={deadline.id}
-                    title={deadline.deadline_type}
-                    meta={[
-                      `Son tarih: ${formatDate(deadline.due_date)}`,
-                      deadline.description,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    statusLabel={tag.label}
-                    statusVariant={tag.variant}
-                  />
+                  <Fragment key={deadline.id}>
+                    {isEditing ? (
+                      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-line bg-cream/40 p-3 sm:grid-cols-2">
+                        <input
+                          value={editForm.deadline_type}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              deadline_type: e.target.value,
+                            })
+                          }
+                          className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                        />
+                        <input
+                          type="date"
+                          value={editForm.due_date}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              due_date: e.target.value,
+                            })
+                          }
+                          className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                        />
+                        <input
+                          value={editForm.description}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              description: e.target.value,
+                            })
+                          }
+                          placeholder="Açıklama"
+                          className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                        />
+                        <select
+                          value={editForm.status}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, status: e.target.value })
+                          }
+                          className="rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                        >
+                          <option value="pending">Bekleyen</option>
+                          <option value="completed">Tamamlanan</option>
+                          <option value="cancelled">İptal edildi</option>
+                        </select>
+                        <div className="flex gap-2 sm:col-span-2">
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateDeadline(deadline.id)}
+                            className="rounded-[14px] bg-accent px-3 py-1.5 text-xs font-medium text-cream hover:bg-accent/90"
+                          >
+                            Kaydet
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDeadlineId(null)}
+                            className="rounded-[14px] border border-line px-3 py-1.5 text-xs text-muted hover:text-ink"
+                          >
+                            İptal
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <DeadlineRow
+                        title={deadline.deadline_type}
+                        meta={[
+                          `Son tarih: ${formatDate(deadline.due_date)}`,
+                          deadline.description,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        statusLabel={tag.label}
+                        statusVariant={tag.variant}
+                        actions={
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => startEditDeadline(deadline)}
+                              className="text-[11px] text-muted hover:text-ink"
+                            >
+                              Düzenle
+                            </button>
+                            {isPending && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeadlineStatus(deadline, "completed")
+                                  }
+                                  className="text-[11px] text-accent hover:underline"
+                                >
+                                  Tamamla
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeadlineStatus(deadline, "cancelled")
+                                  }
+                                  className="text-[11px] text-danger hover:underline"
+                                >
+                                  İptal et
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        }
+                      />
+                    )}
+                  </Fragment>
                 );
               })}
             </div>
+          )}
+          {deadlineError && (
+            <p className="mt-2 text-xs text-danger">{deadlineError}</p>
           )}
         </section>
 
@@ -379,6 +756,10 @@ export function FileDetailPage() {
                   TEMPLATES.find((t) => t.name === draft.template_name)
                     ?.label ?? draft.template_name;
                 const failed = draft.status === "failed";
+                const isReady = draft.status === "ready";
+                const isReviewed =
+                  draft.status === "approved" || draft.status === "rejected";
+                const isEditing = editingDraftId === draft.id;
                 return (
                   <AIBox key={draft.id} label={label}>
                     <div className="mb-2">
@@ -405,18 +786,119 @@ export function FileDetailPage() {
                           Tekrar dene
                         </button>
                       </div>
-                    ) : draft.output_text ? (
+                    ) : isReady && isEditing ? (
+                      /* Edit mode (spec 016): textarea + save/approve/reject. */
+                      <>
+                        <textarea
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          rows={10}
+                          className="max-h-64 w-full overflow-y-auto whitespace-pre-wrap rounded-xl border border-cream/20 bg-cream/5 p-3 text-sm text-cream/90 focus:border-cream/40 focus:outline-none"
+                        />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => saveDraftEdit(draft)}
+                            className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                          >
+                            Kaydet
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => reviewDraft(draft, "approved")}
+                            className="rounded-xl bg-green-600/80 px-3 py-1 text-xs text-white hover:bg-green-600"
+                          >
+                            Onayla
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => reviewDraft(draft, "rejected")}
+                            className="rounded-xl border border-red-400/40 px-3 py-1 text-xs text-red-300 hover:bg-red-400/10"
+                          >
+                            Reddet
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDraftId(null)}
+                            className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/60 hover:bg-cream/10"
+                          >
+                            İptal
+                          </button>
+                        </div>
+                      </>
+                    ) : isReady && draft.output_text ? (
+                      /* Ready, not editing: read-only text + edit/approve/reject. */
                       <>
                         <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-cream/82">
                           {draft.output_text}
                         </pre>
-                        <button
-                          type="button"
-                          onClick={() => copyDraft(draft.output_text ?? "")}
-                          className="mt-2 rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
-                        >
-                          Kopyala
-                        </button>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyDraft(draft.output_text ?? "")}
+                            className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                          >
+                            Kopyala
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startEditDraft(draft)}
+                            className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                          >
+                            Düzenle
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => reviewDraft(draft, "approved")}
+                            className="rounded-xl bg-green-600/80 px-3 py-1 text-xs text-white hover:bg-green-600"
+                          >
+                            Onayla
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => reviewDraft(draft, "rejected")}
+                            className="rounded-xl border border-red-400/40 px-3 py-1 text-xs text-red-300 hover:bg-red-400/10"
+                          >
+                            Reddet
+                          </button>
+                        </div>
+                      </>
+                    ) : isReviewed ? (
+                      /* Approved/rejected: read-only text + copy. A rejected
+                         draft can be re-generated from scratch. */
+                      <>
+                        <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-cream/82">
+                          {draft.output_text ?? "—"}
+                        </pre>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyDraft(draft.output_text ?? "")}
+                            className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                          >
+                            Kopyala
+                          </button>
+                          {draft.status === "rejected" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleGenerateDraft(draft.template_name)
+                              }
+                              className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                            >
+                              Tekrar dene
+                            </button>
+                          )}
+                          {draft.status === "approved" && (
+                            <button
+                              type="button"
+                              onClick={() => startEditDraft(draft)}
+                              className="rounded-xl border border-cream/20 px-3 py-1 text-xs text-cream/80 hover:bg-cream/10"
+                            >
+                              Düzenle
+                            </button>
+                          )}
+                        </div>
                       </>
                     ) : (
                       <p className="text-xs text-cream/60">Bekleniyor...</p>

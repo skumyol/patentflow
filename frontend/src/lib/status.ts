@@ -27,12 +27,14 @@ export function statusTagFor(status: string): Tag {
   return map[status] ?? { variant: "neutral", label: status };
 }
 
-/** AI draft generation status. */
+/** AI draft generation/review status. */
 export function draftTagFor(status: string): Tag {
   const map: Record<string, Tag> = {
     pending: { variant: "bronze", label: "Hazırlanıyor" },
     ready: { variant: "green", label: "Hazır" },
     failed: { variant: "red", label: "Oluşturulamadı" },
+    approved: { variant: "green", label: "Onaylandı" },
+    rejected: { variant: "red", label: "Reddedildi" },
   };
   return map[status] ?? { variant: "neutral", label: status };
 }
@@ -80,6 +82,19 @@ export function fileStatusLabel(status: string): string {
     archived: "Arşivlendi",
   };
   return map[status] ?? status;
+}
+
+/** IP matter type label (ADR-0008). Returns null for unspecified matters —
+ * the caller should not render a badge when this returns null. */
+export function ipTypeLabel(ipType: string | null): string | null {
+  if (!ipType) return null;
+  const map: Record<string, string> = {
+    patent: "Patent",
+    trademark: "Marka",
+    design: "Tasarım",
+    utility_model: "Faydalı model",
+  };
+  return map[ipType] ?? ipType.charAt(0).toUpperCase() + ipType.slice(1);
 }
 
 /** Whole days from today to a `YYYY-MM-DD` date. Negative = overdue.
@@ -212,4 +227,52 @@ export function formatDate(value: string | null | undefined): string {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+/** Turkish-readable date + time for an ISO timestamp. Audit events carry a
+ * full `created_at` timestamp (spec 014); a date alone loses the "when"
+ * that is the whole point of an audit log. Unlike `formatDate`, this does
+ * not pin UTC — the timestamp has an offset and should render in the user's
+ * local time so "5 minutes ago" reads correctly. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) return value;
+  return new Date(parsed).toLocaleString("tr-TR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Audit action → Turkish label (spec 014). Unknown actions fall through to
+ * the raw string so a new backend action degrades to something readable
+ * rather than hiding the row. */
+export function auditActionLabel(action: string): string {
+  const map: Record<string, string> = {
+    "file.create": "Dosya oluşturuldu",
+    "file.update": "Dosya güncellendi",
+    "file.assign_client": "Müvekkil atandı",
+    "document.upload": "Belge yüklendi",
+    "deadline.create": "Süre oluşturuldu",
+    "deadline.update": "Süre güncellendi",
+    "draft.create": "Taslak oluşturuldu",
+    "client.create": "Müvekkil hesabı oluşturuldu",
+    "password.change": "Şifre değiştirildi",
+  };
+  return map[action] ?? action;
+}
+
+/** Audit target_type → Turkish label, for the filter dropdown. */
+export function auditTargetTypeLabel(targetType: string): string {
+  const map: Record<string, string> = {
+    patent_file: "Dosya",
+    deadline: "Süre",
+    document: "Belge",
+    ai_draft: "Taslak",
+    user: "Müvekkil",
+  };
+  return map[targetType] ?? targetType;
 }

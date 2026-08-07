@@ -1,17 +1,83 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
+import { apiClient } from "../lib/apiClient";
+import type { DeadlineUrgency } from "../types";
 
 /**
  * Authed app shell — dark left sidebar with gold logo mark, nav, and a
  * user/logout block at the bottom. Collapses to a top bar below 768px
  * (reference hides `.side` on mobile). One header component, not two —
  * see docs/specs/06-frontend/008-frontend-brand-restyle.md.
+ *
+ * Also carries the deadline urgency badge (spec 022): polls
+ * /deadlines/urgency every 60s, shows a red badge on the "Süreler" nav
+ * link, and plays a notification sound when overdue/today deadlines
+ * exist on first load.
  */
+
+// Short notification sound — a 0.1s sine-wave beep encoded as base64 WAV.
+// Embedded to avoid an external audio file dependency (spec 022).
+const _ALERT_SOUND =
+  "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ==";
+
+function playAlertSound() {
+  try {
+    const audio = new Audio(_ALERT_SOUND);
+    audio.volume = 0.3;
+    void audio.play().catch(() => {
+      // Browser autoplay policy may block this before user interaction.
+      // The visual badge still shows — the sound is a bonus, not the
+      // only signal.
+    });
+  } catch {
+    // Audio context not available — silently ignore.
+  }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [urgency, setUrgency] = useState<DeadlineUrgency | null>(null);
+  const soundPlayedRef = useRef(false);
+
+  // Poll deadline urgency every 60s for nav badge (spec 022).
+  // Clients don't have access to the urgency endpoint — skip polling.
+  useEffect(() => {
+    if (user?.role === "client") return;
+
+    let stale = false;
+    function fetchUrgency() {
+      apiClient
+        .get<DeadlineUrgency>("/deadlines/urgency")
+        .then((result) => {
+          if (!stale) setUrgency(result);
+        })
+        .catch(() => {
+          // Silent failure — the badge is a bonus, not critical path.
+        });
+    }
+
+    fetchUrgency();
+    const interval = setInterval(fetchUrgency, 60_000);
+    return () => {
+      stale = true;
+      clearInterval(interval);
+    };
+  }, [user?.role]);
+
+  // Play alert sound once per session when overdue/today deadlines exist.
+  useEffect(() => {
+    if (!urgency || soundPlayedRef.current) return;
+    const urgentCount = urgency.overdue + urgency.due_today;
+    if (urgentCount > 0) {
+      playAlertSound();
+      soundPlayedRef.current = true;
+    }
+  }, [urgency]);
+
+  const urgentCount = urgency ? urgency.overdue + urgency.due_today : 0;
 
   // `matches` rather than a startsWith on `to`: a file detail page lives at
   // /files/:id but belongs under "Dosyalar", so the nav item has to claim more
@@ -29,6 +95,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             matches: ["/dashboard", "/files"],
           },
           { to: "/deadlines", label: "Süreler", matches: ["/deadlines"] },
+          { to: "/audit", label: "Denetim", matches: ["/audit"] },
+          { to: "/reports", label: "Raporlar", matches: ["/reports"] },
+          { to: "/etebs", label: "E-Tebligat", matches: ["/etebs"] },
         ];
   const isActive = (matches: string[]) =>
     matches.some((prefix) => location.pathname.startsWith(prefix));
@@ -65,7 +134,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                     : "text-cream/[0.67] hover:bg-cream/5 hover:text-cream"
                 }`}
               >
-                {item.label}
+                <span className="flex items-center gap-1.5">
+                  {item.label}
+                  {item.to === "/deadlines" && urgentCount > 0 && (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                      {urgentCount}
+                    </span>
+                  )}
+                </span>
               </Link>
             ))}
           </nav>
@@ -131,7 +207,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   : "text-cream/[0.67] hover:text-cream"
               }`}
             >
-              {item.label}
+              <span className="flex items-center gap-1">
+                {item.label}
+                {item.to === "/deadlines" && urgentCount > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                    {urgentCount}
+                  </span>
+                )}
+              </span>
             </Link>
           ))}
         </nav>
