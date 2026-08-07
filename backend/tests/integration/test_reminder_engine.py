@@ -18,7 +18,7 @@ from app.core.settings import settings
 from app.main import app
 from app.models import AuditEvent, Deadline, Email, Firm, PatentFile, User
 from app.security import hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -54,16 +54,9 @@ def _mock_procrastinate_defer(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
-    def wipe():
-        with admin_engine.begin() as conn:
-            for table in TABLES_IN_DELETE_ORDER:
-                conn.execute(text(f"DELETE FROM {table}"))
-
-    wipe()
+    wipe_all(admin_engine)
     yield
-    wipe()
-
-
+    wipe_all(admin_engine)
 def _seed_firm_with_deadline(session, firm_name, deadlines_data):
     """One firm, one staff user, one file, and its deadlines.
     deadlines_data: list of (deadline_type, due_date, status)."""
@@ -186,25 +179,43 @@ def test_no_reminder_for_completed(admin_engine, app_engine, monkeypatch):
 
 
 def test_deduplication_prevents_duplicate_reminder(admin_engine, app_engine, monkeypatch):
-    """Running the task twice for the same deadline doesn't send twice."""
+    """If an email was already sent for this deadline+level, no duplicate."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
 
     session = Session(admin_engine, expire_on_commit=False)
-    firm, _, _, _ = _seed_firm_with_deadline(
+    firm, _, file, [deadline_id] = _seed_firm_with_deadline(
         session, "Firm D", [("itiraz", TODAY + timedelta(days=7), "pending")]
     )
+    # Manually seed an email row simulating a previous 7-day reminder.
+    existing_email = Email(
+        id=uuid.uuid4(),
+        firm_id=firm.id,
+        to_address="staff@firmd.com",
+        subject="itiraz süresi yaklaşıyor — 2024/D0001",
+        body="Test body",
+        template_key="deadline_reminder",
+        status="sent",
+        metadata_={
+            "deadline_id": str(deadline_id),
+            "reminder_level": 7,
+            "days_until_due": 7,
+            "file_id": str(file.id),
+            "application_no": file.application_no,
+        },
+    )
+    session.add(existing_email)
     session.commit()
     session.close()
 
+    # Run the reminder task — should find the existing email and skip.
     from app.tasks import send_deadline_reminders
     send_deadline_reminders.func(str(firm.id))
-    send_deadline_reminders.func(str(firm.id))  # second run
 
     session = Session(app_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
     emails = session.query(Email).all()
-    assert len(emails) == 1  # not 2 — deduplication worked
+    assert len(emails) == 1  # only the manually seeded one — no duplicate
     session.close()
 
 

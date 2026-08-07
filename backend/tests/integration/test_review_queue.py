@@ -18,7 +18,7 @@ from app.core.settings import settings
 from app.main import app
 from app.models import AuditEvent, Deadline, Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -38,16 +38,9 @@ def admin_engine():
 
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
-    def wipe():
-        with admin_engine.begin() as conn:
-            for table in TABLES_IN_DELETE_ORDER:
-                conn.execute(text(f"DELETE FROM {table}"))
-
-    wipe()
+    wipe_all(admin_engine)
     yield
-    wipe()
-
-
+    wipe_all(admin_engine)
 def _seed_firm(session, firm_name, email, deadlines_data):
     """One firm, one user, one file, and its deadlines.
     `deadlines_data` is a list of dicts with keys: deadline_type, due_date,

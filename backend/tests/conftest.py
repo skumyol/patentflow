@@ -11,9 +11,9 @@ from sqlalchemy import create_engine, text  # noqa: E402
 
 from app.core.settings import settings  # noqa: E402
 
-# Deletion order matters -- children before parents (no ON DELETE CASCADE from
-# patent_files/users up to firms). Shared so the integration tests cannot drift
-# apart on it.
+# Kept for backwards compatibility — older test files import it. New code
+# should call wipe_all() instead, which uses TRUNCATE CASCADE and is not
+# subject to RLS or FK ordering issues.
 TABLES_IN_DELETE_ORDER = (
     "audit_events",   # references users/patent_files/documents/deadlines/ai_drafts
     "emails",         # references firms only, but deleted after audit_events for ordering safety
@@ -25,6 +25,23 @@ TABLES_IN_DELETE_ORDER = (
     "users",
     "firms",
 )
+
+# Single TRUNCATE with CASCADE handles all FK constraints and bypasses RLS
+# (TRUNCATE is not subject to row-level security). This replaces the old
+# per-table DELETE FROM loop which could fail silently when FORCE RLS
+# prevented the migration user from deleting rows, leaving leftover data
+# that caused UniqueViolation errors in subsequent tests.
+_TRUNCATE_SQL = text(
+    "TRUNCATE TABLE "
+    + ", ".join(TABLES_IN_DELETE_ORDER)
+    + " CASCADE"
+)
+
+
+def wipe_all(engine) -> None:
+    """Wipe all tenant tables. Uses TRUNCATE CASCADE for reliability."""
+    with engine.begin() as conn:
+        conn.execute(_TRUNCATE_SQL)
 
 
 def _db_available() -> bool:

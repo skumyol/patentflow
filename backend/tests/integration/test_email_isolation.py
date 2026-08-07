@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import Email, Firm, User
 from app.security import hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -37,16 +37,9 @@ def app_engine():
 
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
-    def wipe():
-        with admin_engine.begin() as conn:
-            for table in TABLES_IN_DELETE_ORDER:
-                conn.execute(text(f"DELETE FROM {table}"))
-
-    wipe()
+    wipe_all(admin_engine)
     yield
-    wipe()
-
-
+    wipe_all(admin_engine)
 def _seed_firm_with_email(session, firm_name, email_address, subject):
     firm = Firm(name=firm_name)
     session.add(firm)

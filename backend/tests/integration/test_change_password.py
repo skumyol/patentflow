@@ -16,7 +16,7 @@ from app.core.settings import settings
 from app.main import app
 from app.models import Firm, User
 from app.security import create_access_token, hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -37,16 +37,9 @@ def admin_engine():
 
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
-    def wipe():
-        with admin_engine.begin() as conn:
-            for table in TABLES_IN_DELETE_ORDER:
-                conn.execute(text(f"DELETE FROM {table}"))
-
-    wipe()
+    wipe_all(admin_engine)
     yield
-    wipe()
-
-
+    wipe_all(admin_engine)
 @pytest.fixture
 def world(admin_engine):
     """One firm, a staff user and a client user, both with the same password."""

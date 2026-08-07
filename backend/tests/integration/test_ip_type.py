@@ -13,7 +13,7 @@ from app.core.settings import settings
 from app.main import app
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -26,15 +26,26 @@ def client():
 
 @pytest.fixture
 def admin_engine():
-    return create_engine(settings.migration_database_url, pool_pre_ping=True)
+    engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
     def wipe():
         with admin_engine.begin() as conn:
-            for table in TABLES_IN_DELETE_ORDER:
+            # Disable FK checks during the wipe — the app's connection pool
+            # can commit an audit_event between DELETE FROM audit_events and
+            # DELETE FROM users, causing a ForeignKeyViolation. With
+            # session_replication_role='replica', FK triggers are skipped.
+            conn.execute(text("SET session_replication_role = 'replica'"))
+            for table in (
+                "audit_events", "emails", "user_feedback", "ai_drafts",
+                "deadlines", "documents", "patent_files", "users", "firms",
+            ):
                 conn.execute(text(f"DELETE FROM {table}"))
+            conn.execute(text("SET session_replication_role = 'origin'"))
 
     wipe()
     yield

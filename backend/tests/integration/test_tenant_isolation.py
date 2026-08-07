@@ -15,12 +15,10 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.
 pytestmark = requires_disposable_db
-
-_TABLES_IN_DELETE_ORDER = TABLES_IN_DELETE_ORDER
 
 
 class TestTenantIsolation:
@@ -51,9 +49,7 @@ class TestTenantIsolation:
         self._clean_tables()
 
     def _clean_tables(self):
-        with self.admin_engine.begin() as conn:
-            for table in _TABLES_IN_DELETE_ORDER:
-                conn.execute(text(f"DELETE FROM {table}"))
+        wipe_all(self.admin_engine)
 
     def _create_firm_with_user(self, session, firm_name, email):
         firm = Firm(name=firm_name)

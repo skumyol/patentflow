@@ -21,12 +21,10 @@ from sqlalchemy import create_engine, text
 
 from app.core.settings import settings
 from app.main import app
-from tests.conftest import TABLES_IN_DELETE_ORDER, requires_disposable_db
+from tests.conftest import wipe_all, requires_disposable_db
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.
 pytestmark = requires_disposable_db
-
-_TABLES_IN_DELETE_ORDER = TABLES_IN_DELETE_ORDER
 
 
 @pytest.fixture
@@ -38,13 +36,9 @@ def client():
 @pytest.fixture(autouse=True)
 def _clean_db():
     admin_engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
-    with admin_engine.begin() as conn:
-        for table in _TABLES_IN_DELETE_ORDER:
-            conn.execute(text(f"DELETE FROM {table}"))
+    wipe_all(admin_engine)
     yield
-    with admin_engine.begin() as conn:
-        for table in _TABLES_IN_DELETE_ORDER:
-            conn.execute(text(f"DELETE FROM {table}"))
+    wipe_all(admin_engine)
 
 
 def _unique_email() -> str:
