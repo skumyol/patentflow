@@ -1,6 +1,14 @@
 # 019 — ETEBS tebliğ auto-ingest
 
-Status: Done
+Status: In progress (revision for one-download safety, see ADR-0012)
+
+> **Revision note (ADR-0012):** the original single-task design has a
+> data-loss window on retry (download succeeds → commit fails → retry hits
+> error `005` → document lost). The interface below is updated to the
+> two-phase persist-raw-then-parse pattern. The "no new tenant-scoped
+> tables" non-goal is **superseded** by ADR-0012, which justifies a new
+> `etebs_downloads` ledger table. Sections marked **[ADR-0012]** below
+> reflect the revision.
 
 ## Problem
 
@@ -31,6 +39,8 @@ and no mail infrastructure, respectively).
   `documents` rows (same as manual upload). ETEBS notification metadata
   is stored in `documents.extracted_data` JSONB. No new tables, no new
   RLS policies.
+  **[ADR-0012] Superseded:** a new `etebs_downloads` ledger table is
+  required for one-download safety. See ADR-0012 and the interface below.
 
 ## Interface / contract
 
@@ -89,42 +99,80 @@ etebs_token: str | None = None  # set per-firm via admin, 24h validity
 No production-check needed for `etebs_token` — it's optional (the feature
 is disabled when unset).
 
-### Procrastinate task (`app/tasks.py`)
+### Procrastinate tasks (`app/tasks.py`) — **[ADR-0012] two-phase**
+
+The original single task is split into a non-retryable fetch+persist
+phase and a retryable processing phase. The download endpoint is called
+only in Phase 1, at most once per evrak.
 
 ```python
-@procrastinate_app.task(queue="ocr_high", retry=2)
-def pull_etebs_notifications(firm_id: str) -> None:
-    """Pull daily tebliğ from ETEBS → download each document →
-    store as Document rows → enqueue OCR for each."""
+@procrastinate_app.task(queue="ocr_high", retry=0)   # at-most-once
+def fetch_and_persist_etebs(firm_id: str) -> None:
+    """Phase 1: for each notification, if no ledger row and no raw blob
+    in storage, call DOWNLOAD_DOCUMENT once, decode, write raw PDF bytes
+    to storage at etebs/{firm_id}/{evrak_no}.pdf, write an
+    etebs_downloads ledger row (status='downloaded'), commit per evrak.
+    Then defer process_etebs_downloads for the firm."""
+
+@procrastinate_app.task(queue="ocr_high", retry=2)   # freely retryable
+def process_etebs_downloads(firm_id: str) -> None:
+    """Phase 2: for each ledger row with status='downloaded', read raw
+    bytes from storage (never call DOWNLOAD_DOCUMENT), match dosya_no →
+    matter, create Document rows, enqueue OCR, record audit, set
+    status='processed'. Never calls the ETEBS download endpoint."""
 ```
 
-The task is **firm-scoped**: it takes `firm_id` and sets `app.firm_id`
+Both tasks are **firm-scoped**: they take `firm_id` and set `app.firm_id`
 for RLS (same pattern as `process_document_ocr`). The ETEBS token is
-firm-specific (each firm has its own ETEBS account).
+firm-specific. `POST /etebs/pull` now defers `fetch_and_persist_etebs`,
+which in turn defers `process_etebs_downloads`.
+
+### `etebs_downloads` ledger table — **[ADR-0012]**
+
+Tenant-scoped, covered by the RLS policy (ADR-0004). One row per
+`evrak_no` per firm.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | PK |
+| `firm_id` | uuid | FK → firms, RLS-scoped |
+| `evrak_no` | text | unique per firm |
+| `dosya_no` | text | from notification |
+| `raw_storage_key` | text | `etebs/{firm_id}/{evrak_no}.pdf` |
+| `raw_response_hash` | text | sha256 of raw decoded bytes |
+| `downloaded_at` | timestamptz | when DOWNLOAD_DOCUMENT succeeded |
+| `status` | text | `downloaded` \| `processed` \| `failed` |
+| `source_metadata` | jsonb | full ETEBSNotification fields |
+
+Raw PDF bytes live in object storage (same store as manual uploads), not
+in the DB. The duplicate check in Phase 1 reads this table (and the
+storage key) instead of `documents.extracted_data`.
 
 ### API endpoint (`app/routers/etebs.py`)
 
 ```
 POST /etebs/pull   (staff only)  -> 202 Accepted
-    Triggers pull_etebs_notifications task for the caller's firm.
-    Returns job info.
+    [ADR-0012] Defers fetch_and_persist_etebs for the caller's firm
+    (which in turn defers process_etebs_downloads). Returns job info.
 
 GET  /etebs/status (staff only)  -> 200
     Returns token status (set/expired), last pull time, last pull count.
 ```
 
-### Document storage
+### Document storage — **[ADR-0012]**
 
-Each tebliğ PDF is stored as a `Document` row:
+Each tebliğ PDF is stored as a `Document` row, created in Phase 2 from
+the raw bytes already persisted in Phase 1:
 
 - `document_type = "tebligat"` (new type value, no schema change needed —
   it's a string column)
 - `original_filename = f"{evrak_no}.pdf"`
-- `storage_key` = generated UUID-based key (same as manual upload)
+- `storage_key` = the same `etebs/{firm_id}/{evrak_no}.pdf` key written
+  in Phase 1 (no copy; the raw blob becomes the document's storage key)
 - `processed_status = "pending"` → OCR pipeline picks it up
-- `extracted_data` = the full ETEBS notification metadata (evrak_no,
-  dosya_no, dosya_turu, teblig_tarihi, etc.) — stored at ingestion time,
-  before OCR runs
+- `extracted_data` = the ETEBS notification metadata, copied from the
+  ledger row's `source_metadata` (evrak_no, dosya_no, dosya_turu,
+  teblig_tarihi, etc.)
 - `uploaded_by = None` (system-ingested, not a user upload)
 
 ### Matter matching
@@ -143,17 +191,32 @@ the user reviews and fills in details later.
       `ETEBSDocumentPart` objects with base64 content.
 - [ ] Invalid/expired token (code 002) raises `ETEBSError` with a clear
       message, not a generic HTTP error.
-- [ ] `POST /etebs/pull` enqueues the `pull_etebs_notifications` task
-      and returns 202.
-- [ ] The task downloads each tebliğ PDF, stores it as a `Document` with
-      `document_type = "tebligat"`, and enqueues OCR for each.
-- [ ] ETEBS notification metadata is stored in `documents.extracted_data`
-      at ingestion time.
+- [ ] `POST /etebs/pull` enqueues `fetch_and_persist_etebs` and returns
+      202. **[ADR-0012]**
+- [ ] **[ADR-0012]** Phase 1 (`fetch_and_persist_etebs`) calls
+      `DOWNLOAD_DOCUMENT` at most once per evrak: if a ledger row or a
+      raw blob at `etebs/{firm_id}/{evrak_no}.pdf` already exists, the
+      download is skipped.
+- [ ] **[ADR-0012]** Phase 1 writes the raw PDF bytes to storage and
+      commits the `etebs_downloads` ledger row (status=`downloaded`)
+      **before** any parsing/matter-matching, per evrak.
+- [ ] **[ADR-0012]** Phase 2 (`process_etebs_downloads`) never calls
+      `DOWNLOAD_DOCUMENT`; it reads raw bytes from storage and creates
+      `Document` rows with `document_type = "tebligat"`, then enqueues
+      OCR.
+- [ ] ETEBS notification metadata is stored in the ledger's
+      `source_metadata` (Phase 1) and copied to `documents.extracted_data`
+      (Phase 2).
 - [ ] Tebliğ with a matching `dosya_no` → `application_no` is attached
       to the existing matter; unmatched creates a new matter.
-- [ ] Duplicate tebliğ (same `evrak_no` already ingested) is skipped, not
-      re-downloaded.
-- [ ] All DB writes are firm-scoped via `app.firm_id` (ADR-0004).
+- [ ] Duplicate tebliğ (same `evrak_no` already in the ledger) is
+      skipped, not re-downloaded.
+- [ ] **[ADR-0012]** If `DOWNLOAD_DOCUMENT` returns `005` and a local
+      raw blob exists, Phase 1 reuses the blob (not an error). If `005`
+      is returned with no local blob, the ledger row is marked `failed`
+      and the event is logged for manual recovery.
+- [ ] All DB writes are firm-scoped via `app.firm_id` (ADR-0004),
+      including the new `etebs_downloads` table.
 - [ ] An audit event is recorded for each ingested tebliğ
       (`action = "etebs.ingest"`, `target_type = "document"`).
 
@@ -161,21 +224,33 @@ the user reviews and fills in details later.
 
 - `tests/unit/test_etebs_client.py` — mock httpx responses for both
   endpoints, verify parsing, verify error-code-to-exception mapping.
-- `tests/unit/test_etebs_task.py` — mock the ETEBS client, verify the
-  task stores documents, matches matters, enqueues OCR, records audit
-  events, and skips duplicates.
+- `tests/unit/test_etebs_task.py` — mock the ETEBS client and storage:
+  - Phase 1 stores raw bytes + ledger row, skips when ledger/blob
+    exists, commits per evrak.
+  - Phase 2 reads from storage, creates Documents, matches matters,
+    enqueues OCR, records audit, skips processed ledger rows.
+  - **[ADR-0012]** The loss-window test: simulate a crash after
+    `DOWNLOAD_DOCUMENT` succeeds but before the Phase 2 Document commit;
+    re-run the pull and assert `DOWNLOAD_DOCUMENT` is **not** called
+    again (the raw blob / ledger row is reused) and the Document is
+    created from storage.
+  - **[ADR-0012]** `005`-with-local-blob reuses the blob; `005`-with-no-
+    blob marks the ledger `failed`.
 
 ## New dependencies / infra
 
-None. Uses `httpx` (already a dependency for OpenRouter) and the
-existing Procrastinate + storage + OCR pipeline.
+None new. Uses `httpx` (already a dependency for OpenRouter) and the
+existing Procrastinate + storage + OCR pipeline. **[ADR-0012]** adds one
+new tenant-scoped table (`etebs_downloads`) with an RLS policy —
+justified by ADR-0012, not a new external dependency.
 
 ## Open questions
 
 - **Token management:** the token is valid 24h and obtained manually from
   the ETEBS UI. How does the admin enter it? A settings endpoint or a
   per-firm config field? For MVP: env var `ETEBS_TOKEN` (one firm). Per-
-  firm token storage is a later concern.
+  firm token storage is a later concern. (Addressed by the UX spec for
+  the token-paste dashboard — see separate spec.)
 - **Scheduling:** should the pull run automatically on a cron, or only
   on manual trigger via `POST /etebs/pull`? MVP: manual trigger only;
   cron scheduling is a separate spec.
@@ -183,3 +258,10 @@ existing Procrastinate + storage + OCR pipeline.
   Should this map to a `patent_files` field? Currently `patent_files` has
   no `type` column. For MVP: store in `extracted_data` only; the
   patent-vs-trademark-vs-design scope decision (ADR-0008) is separate.
+- **[ADR-0012] Live one-download semantics:** the technical document says
+  `DOWNLOAD_DOCUMENT` can be called only once and defines error `005`.
+  Before production, confirm against a live ETEBS account whether `005`
+  is enforced strictly (truly one call ever) or whether re-download is
+  possible within the 24h token window. If re-download is allowed, the
+  storage-check guard can be simplified. This requires the customer to
+  screen-share ETEBS (also needed for the token-UX question above).

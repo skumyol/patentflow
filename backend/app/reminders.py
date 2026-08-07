@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.email import send_email
 from app.email_templates import render_template
-from app.models import Deadline, Email, Firm, PatentFile, User
+from app.models import Deadline, Email, PatentFile, User
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +156,7 @@ def _reminder_already_sent(db: Session, deadline_id: uuid.UUID, reminder_level: 
     return result.first() is not None
 
 
-def build_reminder_context(candidate: ReminderCandidate, firm: Firm) -> dict:
+def build_reminder_context(candidate: ReminderCandidate) -> dict:
     """Build the template kwargs for the deadline_reminder or
     deadline_overdue template."""
     if candidate.is_overdue:

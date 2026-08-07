@@ -1,6 +1,6 @@
 # 0008 — IP scope: all TÜRKPATENT matter types, not patent-only
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

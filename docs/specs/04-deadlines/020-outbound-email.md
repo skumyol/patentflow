@@ -1,6 +1,6 @@
 # 020 — Outbound email infrastructure
 
-Status: Approved
+Status: Done
 
 ## Problem
 

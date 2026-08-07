@@ -27,6 +27,7 @@ need to guess whether a decision is still current, they check the trigger.
 - [0009 — Email infrastructure: configurable SMTP relay](0009-email-infrastructure-smtp-relay.md)
 - [0010 — Marksoft local connector architecture](0010-marksoft-local-connector.md)
 - [0011 — Integration as core product, not Phase 5](0011-integration-as-core-not-phase-5.md)
+- [0012 — ETEBS one-download safety: persist-raw-then-parse](0012-etebs-one-download-safety.md)
 
 ### Imported from the spec repo (`ADR-NNN-` naming)
 

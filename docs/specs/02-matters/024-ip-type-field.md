@@ -1,6 +1,6 @@
 # 024 — IP type field on matters
 
-Status: Draft
+Status: Done
 
 ## Problem
 

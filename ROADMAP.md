@@ -73,7 +73,7 @@ Build:
 
 - [x] Deadline rule library — spec 023 (Done)
 - [x] Rule explainability — spec 023 (Done)
-- [ ] Reminder engine — specs 020 (email infra) + 021 (reminder engine) written, awaiting approval (ADR-0009)
+- [x] Reminder engine — specs 020 (email infra) + 021 (reminder engine) done (ADR-0009)
 - [x] Calendar integration — spec 017 (.ics export, Done)
 - [ ] Fee/renewal tracking — no spec yet (needs attorney-verified rules)
 - [x] Review queue for low-confidence deadlines — spec 023 (Done)

@@ -428,7 +428,6 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
     for fid in firm_ids:
         db = _get_worker_session(fid)
         try:
-            firm = db.get_one(Firm, fid)
             candidates = find_deadlines_for_reminder(db, today, reminder_days)
             if not candidates:
                 continue
@@ -441,7 +440,7 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
             sent_count = 0
             for candidate in candidates:
                 template_key = "deadline_overdue" if candidate.is_overdue else "deadline_reminder"
-                context = build_reminder_context(candidate, firm)
+                context = build_reminder_context(candidate)
                 subject, body = render_template(template_key, **context)
 
                 for recipient in recipients:
