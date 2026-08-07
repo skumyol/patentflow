@@ -29,6 +29,13 @@ class Firm(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Per-firm ETEBS token (spec 025). The operator pastes today's 24h
+    # token from the UI. Falls back to settings.etebs_token env var when
+    # NULL (pilot compatibility). Never returned to the frontend after set.
+    etebs_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    etebs_token_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class User(Base):
@@ -41,6 +48,9 @@ class User(Base):
     # 'staff' | 'client' -- read from here on every request rather than carried
     # in the JWT, so a downgraded role takes effect immediately (ADR-0007).
     role: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
+    # Phone number for SMS reminders (ADR-0016). Nullable — not every staff
+    # user has one, and SMS is only sent to those who do.
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -192,6 +202,9 @@ class Email(Base):
     to_address: Mapped[str] = mapped_column(String(255), nullable=False)
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    # HTML alternative body (ADR-0015). When present, the email is sent as
+    # multipart/alternative. Nullable — plain-text-only templates leave it NULL.
+    html_body: Mapped[str | None] = mapped_column(Text, nullable=True)
     template_key: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
     smtp_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -203,6 +216,80 @@ class Email(Base):
         server_default=func.now(),
     )
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, server_default="{}")
+
+
+class FirmSmtpSettings(Base):
+    """Per-firm SMTP credentials (ADR-0015).
+
+    Tenant-scoped via `firm_id`, covered by RLS (ADR-0004). The SMTP
+    password is encrypted at rest with Fernet (see smtp_encryption_key
+    in settings). Falls back to global env-var SMTP config when absent.
+    """
+
+    __tablename__ = "firm_smtp_settings"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False, unique=True)
+    smtp_host: Mapped[str] = mapped_column(String(255), nullable=False)
+    smtp_port: Mapped[int] = mapped_column(Integer, nullable=False, server_default="587")
+    smtp_user: Mapped[str] = mapped_column(String(255), nullable=False)
+    smtp_password: Mapped[str] = mapped_column(Text, nullable=False)
+    smtp_from: Mapped[str] = mapped_column(String(255), nullable=False)
+    smtp_reply_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    smtp_use_tls: Mapped[bool] = mapped_column(default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SmsMessage(Base):
+    """Outbound SMS log (ADR-0016).
+
+    Tenant-scoped via `firm_id`, covered by RLS (ADR-0004). Each row is
+    one SMS attempt: `queued` → `sent` / `failed` / `skipped`. The
+    `metadata` column carries template-specific data like `deadline_id`
+    and `reminder_level` for deduplication.
+    """
+
+    __tablename__ = "sms_messages"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False)
+    to_phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    template_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
+    provider_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    provider_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, server_default="{}")
+
+
+class FirmSmsSettings(Base):
+    """Per-firm SMS gateway credentials (ADR-0016).
+
+    Tenant-scoped via `firm_id`, covered by RLS (ADR-0004). Stores the
+    firm's iletiMerkezi API key, hash, and sender ID. Falls back to
+    global env-var SMS config when absent.
+    """
+
+    __tablename__ = "firm_sms_settings"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False, unique=True)
+    api_key: Mapped[str] = mapped_column(Text, nullable=False)
+    api_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    sender_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 # Every table above except `firms` itself carries `firm_id` and is protected
@@ -220,4 +307,7 @@ TENANT_SCOPED_TABLES = (
     "user_feedback",
     "audit_events",
     "emails",
+    "firm_smtp_settings",
+    "sms_messages",
+    "firm_sms_settings",
 )

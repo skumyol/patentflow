@@ -192,3 +192,59 @@ def get_recipient_addresses(db: Session, firm_id: uuid.UUID) -> list[str]:
         .all()
     )
     return [u.email for u in users]
+
+
+def get_sms_reminder_levels() -> list[int]:
+    """Parse settings.sms_reminder_levels into a list of ints.
+
+    E.g. "7,1" → [7, 1]. Same parsing logic as get_reminder_days —
+    invalid entries are silently dropped.
+    """
+    levels: list[int] = []
+    for part in settings.sms_reminder_levels.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            levels.append(int(part))
+        except ValueError:
+            logger.warning("Invalid sms_reminder_levels entry: %r — skipping", part)
+    return levels
+
+
+def get_recipient_phones(db: Session, firm_id: uuid.UUID) -> list[str]:
+    """Get the phone numbers of staff users who have one (ADR-0016).
+
+    Only staff users with a non-null phone column are returned. SMS
+    reminders are sent to these numbers; users without a phone get
+    email only.
+    """
+    users = (
+        db.query(User)
+        .filter(User.firm_id == firm_id, User.role == "staff", User.phone.isnot(None))
+        .all()
+    )
+    return [u.phone for u in users if u.phone]
+
+
+def _sms_already_sent(db: Session, deadline_id: uuid.UUID, reminder_level: int) -> bool:
+    """Check whether an SMS has already been sent for this deadline at
+    this reminder level (ADR-0016 deduplication).
+
+    Queries the sms_messages table's metadata JSONB for matching
+    deadline_id and reminder_level. RLS scopes this to the current firm.
+    """
+    result = db.execute(
+        sql_text(
+            "SELECT 1 FROM sms_messages "
+            "WHERE metadata->>'deadline_id' = :deadline_id "
+            "AND metadata->>'reminder_level' = :reminder_level "
+            "AND status IN ('sent', 'skipped', 'queued') "
+            "LIMIT 1"
+        ),
+        {
+            "deadline_id": str(deadline_id),
+            "reminder_level": str(reminder_level),
+        },
+    )
+    return result.first() is not None

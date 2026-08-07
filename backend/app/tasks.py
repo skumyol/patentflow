@@ -26,7 +26,8 @@ from app.core.settings import settings
 from app.email import _record_email_audit, _smtp_send
 from app.etebs import ETEBSClient, ETEBSTokenExpiredError, map_dosya_turu
 from app.extraction import create_deadline_from_extraction, extract
-from app.models import AIDraft, Document, Email, Firm, PatentFile
+from app.models import AIDraft, Document, Email, Firm, PatentFile, SmsMessage
+from app.sms import _iletimerkezi_send, _record_sms_audit, _resolve_sms_credentials
 from app.storage import LocalDiskStorage, make_storage_key
 from app.vision import Qwen35Encoder
 from app.websocket import notify_document_processed, notify_draft_ready
@@ -213,19 +214,23 @@ def pull_etebs_notifications(firm_id: str) -> None:
     """Pull daily tebliğ from ETEBS → download each document →
     store as Document rows → enqueue OCR for each.
 
-    The ETEBS token is firm-specific (each firm has its own ETEBS
-    account). For MVP the token comes from settings.etebs_token (one
-    firm). Per-firm token storage is a later concern.
+    The ETEBS token is firm-specific (spec 025). The task reads the
+    firm's `etebs_token` column first, falling back to
+    `settings.etebs_token` env var when the column is NULL (pilot
+    compatibility, spec 025 resolved question 3).
     """
-    if not settings.etebs_token:
-        logger.warning("ETEBS pull requested but no token configured")
-        return
-
     db = _get_worker_session(uuid.UUID(firm_id))
     ingested = 0
     skipped = 0
     try:
-        notifications = asyncio.run(_fetch_notifications(settings.etebs_token))
+        # Read the firm's token column, falling back to env var.
+        firm = db.get_one(Firm, uuid.UUID(firm_id))
+        token = firm.etebs_token or settings.etebs_token
+        if not token:
+            logger.warning("ETEBS pull requested but no token configured for firm %s", firm_id)
+            return
+
+        notifications = asyncio.run(_fetch_notifications(token))
         logger.info("ETEBS: %d notifications for firm %s", len(notifications), firm_id)
 
         for notif in notifications:
@@ -235,7 +240,7 @@ def pull_etebs_notifications(firm_id: str) -> None:
                 continue
 
             # Download the document parts (üst yazı + ekler).
-            parts = asyncio.run(_fetch_document(settings.etebs_token, notif.evrak_no))
+            parts = asyncio.run(_fetch_document(token, notif.evrak_no))
             if not parts:
                 logger.warning("ETEBS: no parts for %s", notif.evrak_no)
                 continue
@@ -305,6 +310,20 @@ def pull_etebs_notifications(firm_id: str) -> None:
                 )
                 ingested += 1
 
+        # Record the pull summary as an audit event for the status endpoint.
+        record_audit(
+            db,
+            firm_id=uuid.UUID(firm_id),
+            actor=None,
+            action="etebs.pull",
+            target_type="firm",
+            target_id=uuid.UUID(firm_id),
+            metadata={
+                "ingested": ingested,
+                "skipped": skipped,
+            },
+        )
+
         db.commit()
         logger.info(
             "ETEBS pull complete: %d ingested, %d skipped (duplicates)",
@@ -360,7 +379,7 @@ def send_email_task(email_id: str, firm_id: str) -> None:
             logger.warning("Email %s is not queued (status=%s) — skipping", email_id, email.status)
             return
 
-        message_id, error = asyncio.run(_smtp_send(email))
+        message_id, error = asyncio.run(_smtp_send(email, db))
 
         if error is None and message_id is None:
             # smtp_host not configured — skip, not fail.
@@ -397,6 +416,60 @@ def send_email_task(email_id: str, firm_id: str) -> None:
         db.close()
 
 
+# --- Outbound SMS (ADR-0016 / iletiMerkezi) ---
+
+
+@procrastinate_app.task(queue="email", retry=2)
+def send_sms_task(sms_id: str, firm_id: str) -> None:
+    """Load an SmsMessage row, call iletiMerkezi API, update status.
+
+    On success: status='sent', provider_message_id set.
+    On failure: status='failed', provider_error set.
+    On missing SMS config: status='skipped'.
+
+    Sets `app.firm_id` for RLS before loading the SmsMessage row (ADR-0004).
+    """
+    db = _get_worker_session(uuid.UUID(firm_id))
+    try:
+        sms = db.get_one(SmsMessage, uuid.UUID(sms_id))
+        if sms.status != "queued":
+            logger.warning("SMS %s is not queued (status=%s) — skipping", sms_id, sms.status)
+            return
+
+        creds = _resolve_sms_credentials(db, uuid.UUID(firm_id))
+        if creds is None:
+            sms.status = "skipped"
+            _record_sms_audit(db, firm_id=uuid.UUID(firm_id), sms=sms, action="sms.skip")
+            db.commit()
+            return
+
+        api_key, api_hash, sender_id = creds
+        message_id, error = asyncio.run(
+            _iletimerkezi_send(sms, api_key, api_hash, sender_id)
+        )
+
+        if error is None:
+            sms.status = "sent"
+            sms.provider_message_id = message_id
+            sms.sent_at = datetime.now(UTC)
+            _record_sms_audit(db, firm_id=uuid.UUID(firm_id), sms=sms, action="sms.send")
+        else:
+            sms.provider_error = error
+            sms.status = "failed"
+            _record_sms_audit(db, firm_id=uuid.UUID(firm_id), sms=sms, action="sms.fail")
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        db.execute(_SET_FIRM_ID, {"fid": str(firm_id)})
+        sms = db.get_one(SmsMessage, sms_id)
+        sms.status = "failed"
+        db.commit()
+        raise
+    finally:
+        db.close()
+
+
 # --- Deadline reminder engine (spec 021) ---
 
 
@@ -410,19 +483,26 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
     2. Query deadlines needing reminders today.
     3. For each candidate: render template, call send_email for each
        recipient, record reminder level in emails.metadata.
-    4. Update deadline.reminder_sent = True after the first reminder.
+    4. Send SMS for levels in sms_reminder_levels and overdue deadlines
+       (ADR-0016).
+    5. Update deadline.reminder_sent = True after the first reminder.
     """
     from app.email import send_email
     from app.email_templates import render_template
     from app.reminders import (
+        _sms_already_sent,
         build_reminder_context,
         find_deadlines_for_reminder,
         get_recipient_addresses,
+        get_recipient_phones,
         get_reminder_days,
+        get_sms_reminder_levels,
     )
+    from app.sms import send_sms
 
     firm_ids = _get_all_firm_ids() if firm_id is None else [uuid.UUID(firm_id)]
     reminder_days = get_reminder_days()
+    sms_levels = get_sms_reminder_levels()
     today = datetime.now(UTC).date()
 
     for fid in firm_ids:
@@ -437,11 +517,13 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
                 logger.warning("No recipients for firm %s — skipping reminders", fid)
                 continue
 
+            phones = get_recipient_phones(db, fid)
+
             sent_count = 0
             for candidate in candidates:
                 template_key = "deadline_overdue" if candidate.is_overdue else "deadline_reminder"
                 context = build_reminder_context(candidate)
-                subject, body = render_template(template_key, **context)
+                subject, body, html_body = render_template(template_key, **context)
 
                 for recipient in recipients:
                     send_email(
@@ -450,6 +532,7 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
                         to_address=recipient,
                         subject=subject,
                         body=body,
+                        html_body=html_body,
                         template_key=template_key,
                         metadata={
                             "deadline_id": str(candidate.deadline.id),
@@ -459,6 +542,41 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
                             "application_no": candidate.file.application_no,
                         },
                     )
+
+                # SMS: send for levels in sms_reminder_levels and for
+                # overdue deadlines (ADR-0016).
+                should_send_sms = (
+                    candidate.is_overdue
+                    or candidate.reminder_level in sms_levels
+                ) and phones and not _sms_already_sent(
+                    db, candidate.deadline.id, candidate.reminder_level
+                )
+
+                if should_send_sms:
+                    sms_body = (
+                        f"{candidate.file.application_no} - {candidate.deadline.deadline_type} "
+                        f"surei {candidate.deadline.due_date.isoformat()}"
+                    )
+                    if candidate.is_overdue:
+                        sms_body += f" (GECIKTI {-candidate.days_until_due} gun)"
+                    else:
+                        sms_body += f" ({candidate.days_until_due} gun kaldi)"
+
+                    for phone in phones:
+                        send_sms(
+                            db,
+                            firm_id=fid,
+                            to_phone=phone,
+                            body=sms_body,
+                            template_key=template_key,
+                            metadata={
+                                "deadline_id": str(candidate.deadline.id),
+                                "reminder_level": candidate.reminder_level,
+                                "days_until_due": candidate.days_until_due,
+                                "file_id": str(candidate.file.id),
+                                "application_no": candidate.file.application_no,
+                            },
+                        )
 
                 # Mark the deadline as having had a reminder sent.
                 candidate.deadline.reminder_sent = True

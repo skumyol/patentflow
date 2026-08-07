@@ -104,6 +104,19 @@ class Settings(BaseSettings):
     reminder_days: str = "30,14,7,1"
     reminder_recipient: str | None = None
 
+    # SMS gateway (ADR-0016 / iletiMerkezi). Global fallback when per-firm
+    # settings are absent. When sms_api_key is unset, SMS tasks mark as skipped.
+    sms_api_key: str | None = None
+    sms_api_hash: str | None = None
+    sms_sender_id: str | None = None
+
+    # Fernet key for encrypting per-firm SMTP passwords (ADR-0015).
+    smtp_encryption_key: str | None = None
+
+    # SMS reminder levels: which reminder levels also send SMS (ADR-0016).
+    # Comma-separated. Default: "7,1" (7-day and 1-day get SMS; 30/14 email-only).
+    sms_reminder_levels: str = "7,1"
+
     @model_validator(mode="after")
     def _reject_dev_defaults_in_production(self) -> "Settings":
         """Refuse to boot a production deployment on values that are only
