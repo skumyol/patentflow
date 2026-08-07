@@ -17,6 +17,9 @@ from app.core.settings import settings  # noqa: E402
 TABLES_IN_DELETE_ORDER = (
     "audit_events",   # references users/patent_files/documents/deadlines/ai_drafts
     "emails",         # references firms only, but deleted after audit_events for ordering safety
+    "sms_messages",   # references firms only (ADR-0016)
+    "firm_smtp_settings",  # references firms only (ADR-0015)
+    "firm_sms_settings",   # references firms only (ADR-0016)
     "user_feedback",
     "ai_drafts",
     "deadlines",

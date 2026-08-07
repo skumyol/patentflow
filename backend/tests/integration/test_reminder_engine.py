@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.main import app
-from app.models import AuditEvent, Deadline, Email, Firm, PatentFile, User
+from app.models import AuditEvent, Deadline, Email, Firm, PatentFile, SmsMessage, User
 from app.security import hash_password
 from tests.conftest import wipe_all, requires_disposable_db
 
@@ -46,10 +46,11 @@ def app_engine():
 @pytest.fixture(autouse=True)
 def _mock_procrastinate_defer(monkeypatch):
     """The Procrastinate app isn't opened in tests, so .defer() would
-    raise AppNotOpen. Patch it to a no-op — the Email row is still
+    raise AppNotOpen. Patch it to a no-op — the Email/SMS row is still
     created (that happens before defer), which is what the tests verify."""
-    from app.tasks import send_email_task
+    from app.tasks import send_email_task, send_sms_task
     monkeypatch.setattr(send_email_task, "defer", lambda *a, **kw: None)
+    monkeypatch.setattr(send_sms_task, "defer", lambda *a, **kw: None)
 
 
 @pytest.fixture(autouse=True)
@@ -98,7 +99,9 @@ def _seed_firm_with_deadline(session, firm_name, deadlines_data):
 def test_reminder_fires_for_7_day_deadline(admin_engine, app_engine, monkeypatch):
     """A pending deadline due in 7 days triggers a reminder."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
-    monkeypatch.setattr(settings, "smtp_host", None)  # skip actual SMTP
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)  # skip actual SMTP
+    monkeypatch.setattr(settings, "sms_api_key", None)  # skip actual SMS
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, user, file, [deadline_id] = _seed_firm_with_deadline(
@@ -138,6 +141,7 @@ def test_no_reminder_for_needs_review(admin_engine, app_engine, monkeypatch):
     """needs_review deadlines do not trigger reminders."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, _, _ = _seed_firm_with_deadline(
@@ -160,6 +164,7 @@ def test_no_reminder_for_completed(admin_engine, app_engine, monkeypatch):
     """Completed deadlines do not trigger reminders."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, _, _ = _seed_firm_with_deadline(
@@ -182,6 +187,7 @@ def test_deduplication_prevents_duplicate_reminder(admin_engine, app_engine, mon
     """If an email was already sent for this deadline+level, no duplicate."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, file, [deadline_id] = _seed_firm_with_deadline(
@@ -223,6 +229,7 @@ def test_overdue_reminder_on_day_minus_one(admin_engine, app_engine, monkeypatch
     """A deadline 1 day overdue triggers an overdue reminder."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, _, _ = _seed_firm_with_deadline(
@@ -247,6 +254,7 @@ def test_overdue_weekly_escalation(admin_engine, app_engine, monkeypatch):
     """A deadline 7 days overdue triggers a weekly escalation reminder."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, _, _ = _seed_firm_with_deadline(
@@ -270,6 +278,7 @@ def test_no_overdue_reminder_on_non_escalation_day(admin_engine, app_engine, mon
     """A deadline 3 days overdue does NOT trigger a reminder (not -1, not weekly)."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm, _, _, _ = _seed_firm_with_deadline(
@@ -292,6 +301,7 @@ def test_reminders_scoped_to_firm(admin_engine, app_engine, monkeypatch):
     """Firm A's deadlines don't trigger reminders for firm B."""
     monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
     monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
 
     session = Session(admin_engine, expire_on_commit=False)
     firm_a, _, _, _ = _seed_firm_with_deadline(
@@ -315,4 +325,115 @@ def test_reminders_scoped_to_firm(admin_engine, app_engine, monkeypatch):
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_b.id)})
     b_emails = session.query(Email).all()
     assert len(b_emails) == 0
+    session.close()
+
+
+def test_sms_sent_for_7_day_reminder_with_phone(admin_engine, app_engine, monkeypatch):
+    """A 7-day deadline with a staff user who has a phone triggers SMS (ADR-0016)."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "sms_reminder_levels", "7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)  # SMS will be queued but skipped at send
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, user, file, [deadline_id] = _seed_firm_with_deadline(
+        session, "Firm J", [("itiraz", TODAY + timedelta(days=7), "pending")]
+    )
+    # Give the staff user a phone number
+    user.phone = "905551234567"
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    emails = session.query(Email).all()
+    assert len(emails) == 1  # email reminder always fires
+    sms_messages = session.query(SmsMessage).all()
+    assert len(sms_messages) == 1  # SMS fires for 7-day level
+    assert sms_messages[0].template_key == "deadline_reminder"
+    assert "7" in sms_messages[0].body or "kaldi" in sms_messages[0].body
+    session.close()
+
+
+def test_no_sms_for_30_day_reminder(admin_engine, app_engine, monkeypatch):
+    """A 30-day deadline does NOT trigger SMS (only 7,1 by default)."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "sms_reminder_levels", "7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, user, file, [deadline_id] = _seed_firm_with_deadline(
+        session, "Firm K", [("itiraz", TODAY + timedelta(days=30), "pending")]
+    )
+    user.phone = "905551234567"
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    emails = session.query(Email).all()
+    assert len(emails) == 1  # email fires for 30-day
+    sms_messages = session.query(SmsMessage).all()
+    assert len(sms_messages) == 0  # no SMS for 30-day level
+    session.close()
+
+
+def test_sms_sent_for_overdue_deadline(admin_engine, app_engine, monkeypatch):
+    """An overdue deadline triggers SMS regardless of sms_reminder_levels."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "sms_reminder_levels", "7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, user, file, [deadline_id] = _seed_firm_with_deadline(
+        session, "Firm L", [("cevap", TODAY - timedelta(days=1), "pending")]
+    )
+    user.phone = "905551234567"
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    sms_messages = session.query(SmsMessage).all()
+    assert len(sms_messages) == 1
+    assert sms_messages[0].template_key == "deadline_overdue"
+    assert "GECIKTI" in sms_messages[0].body
+    session.close()
+
+
+def test_no_sms_without_phone(admin_engine, app_engine, monkeypatch):
+    """No SMS is sent when no staff user has a phone number."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "sms_reminder_levels", "7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, user, file, [deadline_id] = _seed_firm_with_deadline(
+        session, "Firm M", [("itiraz", TODAY + timedelta(days=7), "pending")]
+    )
+    # user.phone is not set — no SMS should be sent
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    emails = session.query(Email).all()
+    assert len(emails) == 1  # email still fires
+    sms_messages = session.query(SmsMessage).all()
+    assert len(sms_messages) == 0  # no SMS without phone
     session.close()

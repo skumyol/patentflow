@@ -1,7 +1,8 @@
-"""Unit tests for the deadline reminder engine (spec 021).
+"""Unit tests for the deadline reminder engine (spec 021 / ADR-0016).
 
 Tests the reminder-matching logic and deduplication without a database —
-the integration tests cover the full task path with RLS.
+the integration tests cover the full task path with RLS. Also tests
+SMS reminder level parsing (ADR-0016).
 """
 
 from datetime import date
@@ -11,6 +12,7 @@ import pytest
 from app.reminders import (
     _match_reminder_level,
     get_reminder_days,
+    get_sms_reminder_levels,
 )
 
 
@@ -34,6 +36,28 @@ class TestGetReminderDays:
     def test_empty_string(self, monkeypatch):
         monkeypatch.setattr("app.reminders.settings.reminder_days", "")
         assert get_reminder_days() == []
+
+
+class TestGetSmsReminderLevels:
+    def test_default_parse(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7,1")
+        assert get_sms_reminder_levels() == [7, 1]
+
+    def test_whitespace_tolerant(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", " 7 , 1 ")
+        assert get_sms_reminder_levels() == [7, 1]
+
+    def test_single_value(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7")
+        assert get_sms_reminder_levels() == [7]
+
+    def test_invalid_entries_dropped(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7,abc,1")
+        assert get_sms_reminder_levels() == [7, 1]
+
+    def test_empty_string(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "")
+        assert get_sms_reminder_levels() == []
 
 
 class TestMatchReminderLevel:

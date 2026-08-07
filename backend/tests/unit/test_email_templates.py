@@ -1,4 +1,4 @@
-"""Unit tests for email template rendering (spec 020)."""
+"""Unit tests for email template rendering (spec 020 / ADR-0015)."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from app.email_templates import render_template
 
 
 def test_render_deadline_reminder():
-    subject, body = render_template(
+    subject, body, html_body = render_template(
         "deadline_reminder",
         deadline_type="itiraz",
         application_no="2023/01234",
@@ -20,10 +20,16 @@ def test_render_deadline_reminder():
     assert "2026-09-15" in body
     assert "7" in body
     assert "Yayına karşı itiraz süresi" in body
+    # HTML body should be present (ADR-0015)
+    assert html_body is not None
+    assert "2023/01234" in html_body
+    assert "2026-09-15" in html_body
+    assert "<html" in html_body
+    assert "PatentFlow TR" in html_body
 
 
 def test_render_deadline_overdue():
-    subject, body = render_template(
+    subject, body, html_body = render_template(
         "deadline_overdue",
         deadline_type="cevap",
         application_no="2024/05678",
@@ -35,6 +41,12 @@ def test_render_deadline_overdue():
     assert "cevap" in subject
     assert "6" in body
     assert "2024/05678" in body
+    # HTML body should be present (ADR-0015)
+    assert html_body is not None
+    assert "2024/05678" in html_body
+    assert "6" in html_body
+    assert "GECİKMİŞ" not in html_body  # overdue styling is in HTML, not the word
+    assert "Acilen" in html_body
 
 
 def test_unknown_template_raises():
