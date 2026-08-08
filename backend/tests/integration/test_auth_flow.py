@@ -16,21 +16,14 @@ using the superuser role, would not have.
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 
 from app.core.settings import settings
-from app.main import app
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.
 pytestmark = requires_disposable_db
 
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 @pytest.fixture(autouse=True)

@@ -17,28 +17,16 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
-from app.main import app
-from app.models import AuditEvent, Document, Firm, PatentFile, User
+from app.models import Document, Firm, PatentFile, User
 from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 pytestmark = requires_disposable_db
 
 
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def admin_engine():
-    return create_engine(settings.migration_database_url, pool_pre_ping=True)
 
 
 @pytest.fixture(autouse=True)
@@ -211,7 +199,7 @@ def test_pull_returns_202_when_token_set(client, admin_engine):
     firm, staff, _ = _seed(admin_engine)
     with (
         patch.object(settings, "etebs_token", "test-token"),
-        patch("app.tasks.pull_etebs_notifications") as mock_task,
+        patch("app.tasks.fetch_and_persist_etebs") as mock_task,
     ):
         mock_task.configure.return_value.defer = MagicMock()
         resp = client.post("/etebs/pull", headers=_auth(staff, firm))
@@ -240,7 +228,7 @@ def test_pull_uses_firm_token_over_env_var(client, admin_engine):
     )
     with (
         patch.object(settings, "etebs_token", None),
-        patch("app.tasks.pull_etebs_notifications") as mock_task,
+        patch("app.tasks.fetch_and_persist_etebs") as mock_task,
     ):
         mock_task.configure.return_value.defer = MagicMock()
         resp = client.post("/etebs/pull", headers=_auth(staff, firm))

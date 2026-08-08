@@ -8,14 +8,27 @@ documents were never OCR'd and drafts sat on "pending" forever -- and nothing
 in the suite noticed, because both routers returned 201 exactly as expected.
 """
 
-from app.tasks import generate_ai_draft, process_document_ocr, procrastinate_app
+from app.tasks import (
+    fetch_and_persist_etebs,
+    generate_ai_draft,
+    process_document_ocr,
+    process_etebs_downloads,
+    procrastinate_app,
+)
+
+ALL_TASKS = (
+    process_document_ocr,
+    generate_ai_draft,
+    fetch_and_persist_etebs,
+    process_etebs_downloads,
+)
 
 
 class TestTaskRegistration:
     def test_tasks_are_registered_under_the_names_they_expose(self):
         """`.name` is what `.defer()` writes into the queue, and
         `app.tasks` is what the worker looks up. They have to agree."""
-        for task in (process_document_ocr, generate_ai_draft):
+        for task in ALL_TASKS:
             assert task.name in procrastinate_app.tasks, (
                 f"{task.name!r} is not registered; the worker would raise "
                 f"TaskNotFound. Registered: {sorted(procrastinate_app.tasks)}"
@@ -24,8 +37,8 @@ class TestTaskRegistration:
     def test_task_names_are_fully_qualified(self):
         """Guards the specific mistake: a bare function name looks plausible
         and defers without error, but never resolves at the worker."""
-        assert process_document_ocr.name == "app.tasks.process_document_ocr"
-        assert generate_ai_draft.name == "app.tasks.generate_ai_draft"
+        for task in ALL_TASKS:
+            assert task.name == f"app.tasks.{task.func.__name__}"
 
     def test_routers_defer_via_the_task_objects(self):
         """Deferring by string re-opens the gap, so keep the routers on the

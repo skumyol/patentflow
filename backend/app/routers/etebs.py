@@ -6,9 +6,10 @@ Staff-only endpoints for:
 - Triggering a manual pull of daily tebliğ (spec 019)
 - Viewing the tebliğ inbox with triage context (spec 025)
 
-The actual pull logic runs as a Procrastinate task
-(`pull_etebs_notifications`) — these routes just enqueue it and
-report status.
+The actual pull logic runs as Procrastinate tasks
+(`fetch_and_persist_etebs` → `process_etebs_downloads`, the ADR-0012
+two-phase pipeline) — these routes just enqueue Phase 1 and report
+status.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -16,7 +17,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import desc, text as sql_text
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -146,7 +147,11 @@ def get_etebs_status(
     )
 
 
-@router.post("/etebs/pull", response_model=ETEBSPullResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/etebs/pull",
+    response_model=ETEBSPullResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def trigger_etebs_pull(
     current_user: CurrentUser = Depends(require_staff),
     db: Session = Depends(get_db),
@@ -165,9 +170,11 @@ def trigger_etebs_pull(
             detail="ETEBS token yapılandırılmamış. ETEBS arayüzünden token alıp 'Bağlan' diyerek girin.",
         )
 
-    from app.tasks import pull_etebs_notifications
+    # ADR-0012: Phase 1 (fetch+persist, at-most-once per evrak) defers
+    # Phase 2 (process from storage, retryable) itself when done.
+    from app.tasks import fetch_and_persist_etebs
 
-    pull_etebs_notifications.configure(
+    fetch_and_persist_etebs.configure(
         queue="ocr_high",
         lock=f"etebs_pull_{current_user.firm_id}",
     ).defer(
@@ -204,9 +211,8 @@ def get_etebs_inbox(
 
     # Query deadlines for review_state derivation.
     from app.models import Deadline
-    from datetime import date as date_cls
 
-    today = date_cls.today()
+    today = datetime.now(UTC).date()
     deadline_map: dict[UUID, list] = {}
     if rows:
         file_ids = [f.id for _, f in rows if f is not None]

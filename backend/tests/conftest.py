@@ -17,9 +17,12 @@ from app.core.settings import settings  # noqa: E402
 TABLES_IN_DELETE_ORDER = (
     "audit_events",   # references users/patent_files/documents/deadlines/ai_drafts
     "emails",         # references firms only, but deleted after audit_events for ordering safety
+    "etebs_downloads",  # references firms only (ADR-0012)
     "sms_messages",   # references firms only (ADR-0016)
     "firm_smtp_settings",  # references firms only (ADR-0015)
     "firm_sms_settings",   # references firms only (ADR-0016)
+    "marksoft_matters",    # references firms only (ADR-0010 / spec 026)
+    "deadline_rule_configs",  # references firms only (spec 029)
     "user_feedback",
     "ai_drafts",
     "deadlines",
@@ -42,8 +45,15 @@ _TRUNCATE_SQL = text(
 
 
 def wipe_all(engine) -> None:
-    """Wipe all tenant tables. Uses TRUNCATE CASCADE for reliability."""
+    """Wipe all tenant tables. Uses TRUNCATE CASCADE for reliability.
+
+    lock_timeout: a test that fails mid-way can leak an open transaction
+    holding locks (e.g. an unclosed Session that called set_config).
+    TRUNCATE needs ACCESS EXCLUSIVE and would otherwise wait forever —
+    the run hangs with the real failure never reported. Error out after
+    10s instead."""
     with engine.begin() as conn:
+        conn.execute(text("SET LOCAL lock_timeout = '10s'"))
         conn.execute(_TRUNCATE_SQL)
 
 

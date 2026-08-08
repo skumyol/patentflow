@@ -5,23 +5,16 @@ ip_type, CSV import with ip_type, and ETEBS _find_or_create_file mapping.
 """
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
-from app.main import app
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
 from tests.conftest import requires_disposable_db
 
 pytestmark = requires_disposable_db
 
-
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 @pytest.fixture

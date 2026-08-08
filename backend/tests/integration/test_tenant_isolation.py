@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.
 pytestmark = requires_disposable_db
@@ -42,7 +42,9 @@ class TestTenantIsolation:
         # was tried here first and rejected: it doesn't know about RLS
         # policies, which are raw SQL from the Alembic migration, so
         # recreating tables that way silently drops the policies.)
-        self.admin_engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
+        self.admin_engine = create_engine(
+            settings.migration_database_url, pool_pre_ping=True
+        )
         self._clean_tables()
 
     def teardown_method(self):
@@ -95,7 +97,10 @@ class TestTenantIsolation:
         # Now query as Firm A -- through the restricted app role, which is
         # what actually proves RLS enforcement.
         session_a = Session(self.engine, expire_on_commit=False)
-        session_a.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_a.id)})
+        session_a.execute(
+            text("SELECT set_config('app.firm_id', :fid, true)"),
+            {"fid": str(firm_a.id)},
+        )
         files = session_a.query(PatentFile).all()
         assert len(files) == 1
         assert files[0].title == "Firm A File"
@@ -103,16 +108,79 @@ class TestTenantIsolation:
 
         # Query as Firm B
         session_b = Session(self.engine, expire_on_commit=False)
-        session_b.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_b.id)})
+        session_b.execute(
+            text("SELECT set_config('app.firm_id', :fid, true)"),
+            {"fid": str(firm_b.id)},
+        )
         files = session_b.query(PatentFile).all()
         assert len(files) == 1
         assert files[0].title == "Firm B File"
         session_b.close()
 
+    def test_etebs_downloads_ledger_is_firm_scoped(self):
+        """The ADR-0012 ETEBS ledger table must obey the same RLS
+        isolation as every other tenant-scoped table."""
+        from app.models import EtebsDownload
+
+        session = Session(self.admin_engine, expire_on_commit=False)
+        firm_a, _ = self._create_firm_with_user(session, "Ledger Firm A", "la@test.com")
+        firm_b, _ = self._create_firm_with_user(session, "Ledger Firm B", "lb@test.com")
+        session.add_all(
+            [
+                EtebsDownload(
+                    firm_id=firm_a.id,
+                    evrak_no="EVR-A",
+                    dosya_no="2024/00001",
+                    status="downloaded",
+                ),
+                EtebsDownload(
+                    firm_id=firm_b.id,
+                    evrak_no="EVR-B",
+                    dosya_no="2024/00002",
+                    status="downloaded",
+                ),
+            ]
+        )
+        session.commit()
+        session.close()
+
+        session_a = Session(self.engine, expire_on_commit=False)
+        session_a.execute(
+            text("SELECT set_config('app.firm_id', :fid, true)"),
+            {"fid": str(firm_a.id)},
+        )
+        rows = session_a.query(EtebsDownload).all()
+        assert [r.evrak_no for r in rows] == ["EVR-A"]
+        session_a.close()
+
+        # Cross-firm write must be rejected by the INSERT policy's CHECK
+        # (Postgres 42501 insufficient_privilege → ProgrammingError).
+        import pytest
+        from sqlalchemy.exc import ProgrammingError
+
+        session_a = Session(self.engine, expire_on_commit=False)
+        session_a.execute(
+            text("SELECT set_config('app.firm_id', :fid, true)"),
+            {"fid": str(firm_a.id)},
+        )
+        session_a.add(
+            EtebsDownload(
+                firm_id=firm_b.id,
+                evrak_no="EVR-X",
+                dosya_no="2024/00009",
+                status="downloaded",
+            )
+        )
+        with pytest.raises(ProgrammingError):
+            session_a.commit()
+        session_a.close()
+
     def test_no_firm_id_sees_nothing(self):
         """Without setting app.firm_id, RLS should deny all rows."""
         session = Session(self.admin_engine, expire_on_commit=False)
-        firm, user = self._create_firm_with_user(session, "Isolated Firm", "iso@test.com")
+        firm, user = self._create_firm_with_user(
+            session, "Isolated Firm", "iso@test.com"
+        )
         file = PatentFile(
             firm_id=firm.id,
             application_no="2024/00003",
@@ -131,8 +199,12 @@ class TestTenantIsolation:
     def test_tokens_carry_correct_firm_id(self):
         """JWT tokens from different firms should carry different firm_ids."""
         session = Session(self.admin_engine, expire_on_commit=False)
-        firm_a, user_a = self._create_firm_with_user(session, "Token Firm A", "ta@test.com")
-        firm_b, user_b = self._create_firm_with_user(session, "Token Firm B", "tb@test.com")
+        firm_a, user_a = self._create_firm_with_user(
+            session, "Token Firm A", "ta@test.com"
+        )
+        firm_b, user_b = self._create_firm_with_user(
+            session, "Token Firm B", "tb@test.com"
+        )
         session.commit()
         session.close()
 

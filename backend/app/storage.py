@@ -11,6 +11,9 @@ class Storage(ABC):
     def get(self, key: str) -> bytes: ...
 
     @abstractmethod
+    def exists(self, key: str) -> bool: ...
+
+    @abstractmethod
     def delete(self, key: str) -> None: ...
 
 
@@ -30,10 +33,20 @@ class LocalDiskStorage(Storage):
         return self.root / key
 
     def save(self, key: str, data: bytes) -> None:
-        self._path(key).write_bytes(data)
+        path = self._path(key)
+        # Keys may carry prefixes (e.g. ETEBS raw blobs at
+        # "etebs/{firm_id}/{evrak_no}.pdf", ADR-0012) — create them.
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
     def get(self, key: str) -> bytes:
         return self._path(key).read_bytes()
+
+    def exists(self, key: str) -> bool:
+        # ADR-0012: the ETEBS Phase 1 task uses this to decide whether a
+        # raw blob is already persisted before calling DOWNLOAD_DOCUMENT
+        # (which TÜRKPATENT allows only once per evrak).
+        return self._path(key).is_file()
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)

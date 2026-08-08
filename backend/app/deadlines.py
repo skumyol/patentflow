@@ -11,7 +11,14 @@ until the legal review lands.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # Function bodies import it lazily to avoid a circular import with
+    # app.models; the annotation needs a static-visible name.
+    from app.models import DeadlineRuleConfig
 
 
 @dataclass(frozen=True)
@@ -93,5 +100,69 @@ def find_rule(action: str | None) -> DeadlineRule | None:
 
 def get_rule_by_id(rule_id: str) -> DeadlineRule | None:
     """Look up a rule by its stable ID — used by the review queue to
-    surface ``description_tr`` without a second data structure."""
+    surface ``description_tr`` without a second data structure.
+
+    Falls back to the hardcoded RULES list. For DB-backed per-firm rules,
+    use ``get_rule_for_firm`` instead.
+    """
     return _RULES_BY_ID.get(rule_id)
+
+
+def find_rule_for_firm(
+    db, firm_id: uuid.UUID, action: str | None
+) -> DeadlineRuleConfig | None:
+    """Match an extracted action keyword to a firm's DB-backed rules
+    (spec 029). Returns the active DeadlineRuleConfig row or None.
+
+    Uses the same substring-fold matching as find_rule.
+    """
+    if action is None:
+        return None
+    from app.models import DeadlineRuleConfig
+
+    rules = (
+        db.query(DeadlineRuleConfig)
+        .filter_by(firm_id=firm_id, is_active=True)
+        .all()
+    )
+    folded = action.replace("i̇", "i").casefold()
+    for rule in rules:
+        rule_folded = rule.action_keyword.replace("i̇", "i").casefold()
+        if rule_folded in folded:
+            return rule
+    return None
+
+
+def get_rule_for_firm(
+    db, firm_id: uuid.UUID, rule_id: str
+) -> DeadlineRuleConfig | None:
+    """Look up a firm's DB-backed rule by rule_id (spec 029).
+
+    Falls back to the hardcoded RULES list if not found in the DB (for
+    deadlines created before the migration).
+    """
+    from app.models import DeadlineRuleConfig
+
+    rule = (
+        db.query(DeadlineRuleConfig)
+        .filter_by(firm_id=firm_id, rule_id=rule_id)
+        .first()
+    )
+    if rule is not None:
+        return rule
+    # Fallback: construct a DeadlineRuleConfig-like object from the
+    # hardcoded list for backward compatibility.
+    hardcoded = _RULES_BY_ID.get(rule_id)
+    if hardcoded is not None:
+        return DeadlineRuleConfig(
+            id=uuid.uuid4(),
+            firm_id=firm_id,
+            rule_id=hardcoded.rule_id,
+            action_keyword=hardcoded.action_keyword,
+            offset_days=hardcoded.offset_days,
+            basis=hardcoded.basis,
+            legal_source=hardcoded.legal_source,
+            description_tr=hardcoded.description_tr,
+            is_active=True,
+        )
+    return None

@@ -1,0 +1,12 @@
+[patentflow]
+vps_url = https://patentflow.example.com
+api_key = REPLACE_WITH_YOUR_API_KEY
+
+[marksoft]
+url = http://localhost:8080
+username = REPLACE_WITH_MARKSOFT_USERNAME
+password = REPLACE_WITH_MARKSOFT_PASSWORD
+
+[sync]
+poll_interval = 300
+table = viewmarkalarim

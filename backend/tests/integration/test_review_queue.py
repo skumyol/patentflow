@@ -7,33 +7,23 @@ seeded a single firm would pass whether or not the policy applied.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from app.core.settings import settings
-from app.main import app
 from app.models import AuditEvent, Deadline, Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 pytestmark = requires_disposable_db
 
-TODAY = date(2026, 8, 7)
+# The app computes "today" server-side (datetime.now(UTC).date()), so the
+# tests must anchor to the real current date — a hardcoded date goes stale
+# the day after it's written and every seeded deadline silently shifts.
+TODAY = datetime.now(UTC).date()
 
 
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def admin_engine():
-    return create_engine(settings.migration_database_url, pool_pre_ping=True)
 
 
 @pytest.fixture(autouse=True)

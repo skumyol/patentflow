@@ -18,14 +18,10 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import Email, Firm, FirmSmsSettings, FirmSmtpSettings, SmsMessage, User
 from app.security import hash_password
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 pytestmark = requires_disposable_db
 
-
-@pytest.fixture
-def admin_engine():
-    return create_engine(settings.migration_database_url, pool_pre_ping=True)
 
 
 @pytest.fixture

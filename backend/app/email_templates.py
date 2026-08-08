@@ -108,6 +108,35 @@ _TEMPLATES: dict[str, EmailTemplate] = {
           <p style="margin:0;color:#c0392b;font-weight:bold;">Acilen işlem yapılması gerekmektedir.</p>"""
         ),
     ),
+    "tebligat_client_notify": EmailTemplate(
+        subject_template="Yeni tebliğ bildirimi — {application_no}",
+        body_template=(
+            "Sayın {client_name},\n\n"
+            "{application_no} numaralı dosyanız için yeni bir tebliğ alınmıştır.\n\n"
+            "Tebliğ No: {evrak_no}\n"
+            "Tebliğ Tarihi: {teblig_tarihi}\n"
+            "Açıklama: {belge_aciklamasi}\n\n"
+            "Bu tebliğe ilişkin yapılması gereken işlemler tarafınızca değerlendirilecektir.\n"
+            "Sorularınız için bizimle iletişime geçebilirsiniz.\n\n"
+            "Saygılarımızla,\n"
+            "{firm_name}\n"
+        ),
+        html_template=_HTML_BASE.format(
+            content="""\
+          <p style="margin:0 0 16px;">Sayın {client_name},</p>
+          <p style="margin:0 0 16px;">
+            <strong>{application_no}</strong> numaralı dosyanız için yeni bir tebliğ alınmıştır.
+          </p>
+          <table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;">
+            <tr><td style="background:#f0f4f8;border:1px solid #ddd;font-weight:bold;width:140px;">Tebliğ No</td><td style="border:1px solid #ddd;">{evrak_no}</td></tr>
+            <tr><td style="background:#f0f4f8;border:1px solid #ddd;font-weight:bold;">Tebliğ Tarihi</td><td style="border:1px solid #ddd;">{teblig_tarihi}</td></tr>
+            <tr><td style="background:#f0f4f8;border:1px solid #ddd;font-weight:bold;">Açıklama</td><td style="border:1px solid #ddd;">{belge_aciklamasi}</td></tr>
+          </table>
+          <p style="margin:0 0 16px;">Bu tebliğe ilişkin yapılması gereken işlemler tarafınızca değerlendirilecektir.</p>
+          <p style="margin:0;">Sorularınız için bizimle iletişime geçebilirsiniz.</p>
+          <p style="margin:16px 0 0;">Saygılarımızla,<br>{firm_name}</p>"""
+        ),
+    ),
 }
 
 

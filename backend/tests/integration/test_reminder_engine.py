@@ -6,34 +6,25 @@ reminder_sent flag, and audit event recording. Uses a disposable Postgres
 """
 
 import uuid
-from datetime import date, timedelta
-from unittest.mock import patch
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
-from app.main import app
 from app.models import AuditEvent, Deadline, Email, Firm, PatentFile, SmsMessage, User
 from app.security import hash_password
-from tests.conftest import wipe_all, requires_disposable_db
+from tests.conftest import requires_disposable_db, wipe_all
 
 pytestmark = requires_disposable_db
 
-TODAY = date(2026, 8, 7)
+# The app computes "today" server-side (datetime.now(UTC).date()), so the
+# tests must anchor to the real current date — a hardcoded date goes stale
+# the day after it's written and every seeded deadline silently shifts.
+TODAY = datetime.now(UTC).date()
 
 
-@pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def admin_engine():
-    return create_engine(settings.migration_database_url, pool_pre_ping=True)
 
 
 @pytest.fixture
@@ -436,4 +427,83 @@ def test_no_sms_without_phone(admin_engine, app_engine, monkeypatch):
     assert len(emails) == 1  # email still fires
     sms_messages = session.query(SmsMessage).all()
     assert len(sms_messages) == 0  # no SMS without phone
+    session.close()
+
+
+def test_escalation_audit_for_overdue_deadline(admin_engine, app_engine, monkeypatch):
+    """An overdue deadline records a deadline.escalated audit event (spec 028)."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, _, file, [deadline_id] = _seed_firm_with_deadline(
+        session, "Firm N", [("cevap", TODAY - timedelta(days=1), "pending")]
+    )
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    escalations = session.query(AuditEvent).filter_by(action="deadline.escalated").all()
+    assert len(escalations) == 1
+    assert escalations[0].target_id == deadline_id
+    assert escalations[0].payload["days_until_due"] == -1
+    assert escalations[0].payload["deadline_type"] == "cevap"
+    assert escalations[0].payload["application_no"] == file.application_no
+    session.close()
+
+
+def test_no_escalation_audit_for_non_overdue(admin_engine, app_engine, monkeypatch):
+    """A non-overdue deadline does NOT get a deadline.escalated event."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, _, _, _ = _seed_firm_with_deadline(
+        session, "Firm O", [("itiraz", TODAY + timedelta(days=7), "pending")]
+    )
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    escalations = session.query(AuditEvent).filter_by(action="deadline.escalated").all()
+    assert len(escalations) == 0
+    # But the regular reminder audit should exist.
+    reminders = session.query(AuditEvent).filter_by(action="deadline.reminder").all()
+    assert len(reminders) == 1
+    session.close()
+
+
+def test_escalation_deduplication_on_retry(admin_engine, app_engine, monkeypatch):
+    """Running the task twice for the same overdue deadline produces only
+    one deadline.escalated audit event (spec 028 deduplication)."""
+    monkeypatch.setattr(settings, "reminder_days", "30,14,7,1")
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "sms_api_key", None)
+
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, _, _, _ = _seed_firm_with_deadline(
+        session, "Firm P", [("cevap", TODAY - timedelta(days=1), "pending")]
+    )
+    session.commit()
+    session.close()
+
+    from app.tasks import send_deadline_reminders
+    send_deadline_reminders.func(str(firm.id))
+    # Run again — deduplication should prevent a second escalation event.
+    send_deadline_reminders.func(str(firm.id))
+
+    session = Session(app_engine)
+    session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
+    escalations = session.query(AuditEvent).filter_by(action="deadline.escalated").all()
+    assert len(escalations) == 1
     session.close()

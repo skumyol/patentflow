@@ -72,6 +72,9 @@ def create_deadline_from_extraction(
     file_id: uuid.UUID,
     parsed: ExtractedData,
     file: PatentFile | None = None,
+    *,
+    db=None,
+    firm_id: uuid.UUID | None = None,
 ) -> Deadline | None:
     """Create a Deadline from extracted data, using the rule library (spec 023).
 
@@ -87,6 +90,9 @@ def create_deadline_from_extraction(
        extracted days + most recent extracted date. No rule applied
        (rule_id = NULL). Status = pending. Confidence = medium.
     3. Neither: returns None.
+
+    When ``db`` and ``firm_id`` are provided, the firm's DB-backed rules
+    (spec 029) are consulted instead of the hardcoded list.
     """
     from app.models import Deadline
 
@@ -113,12 +119,14 @@ def create_deadline_from_extraction(
         )
 
     # Case 1: action matches a rule but no explicit period — use the rule.
-    rule = find_rule(parsed.action)
+    if db is not None and firm_id is not None:
+        from app.deadlines import find_rule_for_firm
+        rule = find_rule_for_firm(db, firm_id, parsed.action)
+    else:
+        rule = find_rule(parsed.action)
     if rule is not None:
         basis_date = _resolve_basis_date(rule, parsed, file)
         if basis_date is None:
-            # Resolved question: if the basis date is missing, don't create
-            # a deadline computed from the wrong starting point.
             return None
 
         due = basis_date + timedelta(days=rule.offset_days)
