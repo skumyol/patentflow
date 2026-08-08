@@ -47,10 +47,9 @@ export function ETEBSPage() {
 
   useEffect(() => {
     let stale = false;
-    Promise.all([fetchStatus(), fetchInbox()])
-      .finally(() => {
-        if (!stale) setLoading(false);
-      });
+    Promise.all([fetchStatus(), fetchInbox()]).finally(() => {
+      if (!stale) setLoading(false);
+    });
     return () => {
       stale = true;
     };
@@ -74,7 +73,9 @@ export function ETEBSPage() {
     setConnecting(true);
     setError(null);
     try {
-      await apiClient.post<ETEBSTokenAck>("/etebs/token", { token: tokenInput.trim() });
+      await apiClient.post<ETEBSTokenAck>("/etebs/token", {
+        token: tokenInput.trim(),
+      });
       setTokenInput("");
       await fetchStatus();
     } catch {
@@ -93,7 +94,9 @@ export function ETEBSPage() {
       setPullResult(result.message);
       setPolling(true);
     } catch {
-      setError("Tebliğ çekme işlemi başlatılamadı. Token süresi dolmuş olabilir.");
+      setError(
+        "Tebliğ çekme işlemi başlatılamadı. Token süresi dolmuş olabilir.",
+      );
     } finally {
       setPulling(false);
     }
@@ -119,7 +122,9 @@ export function ETEBSPage() {
         </h1>
 
         {error && (
-          <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger">{error}</p>
+          <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger">
+            {error}
+          </p>
         )}
 
         {/* Not connected: token paste form */}
@@ -172,7 +177,8 @@ export function ETEBSPage() {
                   </span>
                   {status?.expires_at && (
                     <span className="ml-2 text-xs text-muted">
-                      Token {formatCountdown(status.expires_at)} içinde sona eriyor
+                      Token {formatCountdown(status.expires_at)} içinde sona
+                      eriyor
                     </span>
                   )}
                 </div>
@@ -224,7 +230,8 @@ export function ETEBSPage() {
               </h2>
               {inbox.length === 0 ? (
                 <p className="px-2 py-8 text-center text-sm text-muted">
-                  Henüz tebligat yok. "Bugünün tebligatlarını çek" butonuna basın.
+                  Henüz tebligat yok. "Bugünün tebligatlarını çek" butonuna
+                  basın.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -241,10 +248,17 @@ export function ETEBSPage() {
                     </thead>
                     <tbody>
                       {inbox.map((row) => (
-                        <tr key={row.document_id} className="border-b border-line/50">
+                        <tr
+                          key={row.document_id}
+                          className="border-b border-line/50"
+                        >
                           <td className="px-2 py-2.5">
-                            <div className="font-medium text-ink">{row.evrak_no}</div>
-                            <div className="text-xs text-muted">{row.belge_aciklamasi}</div>
+                            <div className="font-medium text-ink">
+                              {row.evrak_no}
+                            </div>
+                            <div className="text-xs text-muted">
+                              {row.belge_aciklamasi}
+                            </div>
                           </td>
                           <td className="px-2 py-2.5">
                             {row.file_id ? (
@@ -257,7 +271,9 @@ export function ETEBSPage() {
                             ) : (
                               <span className="text-muted">{row.dosya_no}</span>
                             )}
-                            <div className="text-xs text-muted">{row.dosya_turu}</div>
+                            <div className="text-xs text-muted">
+                              {row.dosya_turu}
+                            </div>
                           </td>
                           <td className="px-2 py-2.5 text-muted">
                             {row.applicant ?? "—"}
@@ -297,7 +313,9 @@ function ReviewStateTag({ state }: { state: ETEBSInboxRow["review_state"] }) {
     urgent: "Acil",
   };
   return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[state]}`}>
+    <span
+      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[state]}`}
+    >
       {labels[state]}
     </span>
   );
