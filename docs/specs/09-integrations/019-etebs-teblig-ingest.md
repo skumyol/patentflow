@@ -1,6 +1,7 @@
 # 019 — ETEBS tebliğ auto-ingest
 
-Status: In progress (revision for one-download safety, see ADR-0012)
+Status: Done (ADR-0012 two-phase revision implemented: etebs_downloads
+ledger, fetch_and_persist_etebs + process_etebs_downloads)
 
 > **Revision note (ADR-0012):** the original single-task design has a
 > data-loss window on retry (download succeeds → commit fails → retry hits

@@ -1,6 +1,6 @@
 # 0010 — Marksoft local connector architecture
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

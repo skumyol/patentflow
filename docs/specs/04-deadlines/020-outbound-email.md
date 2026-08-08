@@ -1,6 +1,8 @@
 # 020 — Outbound email infrastructure
 
-Status: In progress (revision for ADR-0015: per-firm SMTP, HTML, SMS)
+Status: Done (ADR-0015/0016 revision implemented: per-firm SMTP + SMS
+settings with RLS, Fernet-encrypted passwords, HTML multipart, iletiMerkezi
+gateway, users.phone)
 
 > **Revision note (ADR-0015):** the original spec built a plain-text,
 > global-SMTP email pipeline. ADR-0015 expands this with per-firm SMTP

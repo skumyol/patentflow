@@ -1,6 +1,7 @@
 # 021 — Deadline reminder engine
 
-Status: In progress (revision for ADR-0016: SMS notifications)
+Status: Done (ADR-0016 revision implemented: SMS channel for 7/1-day and
+overdue levels, independent per-channel deduplication)
 
 > **Revision note (ADR-0016):** the original spec sent email reminders
 > only. ADR-0016 adds SMS as a second notification channel for critical

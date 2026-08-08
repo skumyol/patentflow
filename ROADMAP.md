@@ -107,9 +107,9 @@ Exit criteria:
 ## Phase 5 — Operations automation (integration as core)
 
 Duration: 4–6 weeks (overlaps Phase 3/4)
-Status: **In progress** — per ADR-0011 (integration as core product, not
-Phase 5). ETEBS retrieval is built; the surrounding workflow is being
-filled in.
+Status: **Done** — per ADR-0011 (integration as core product, not
+Phase 5). ETEBS retrieval, Marksoft connector, client email automation,
+and zero-miss escalation are all implemented.
 
 > **Reframing (ADR-0011):** the customer's highest-value workflow is not
 > AI drafting — it is `TÜRKPATENT tebligat → Marksoft → client email →
@@ -121,16 +121,23 @@ Build:
 
 - [x] ETEBS tebliğ auto-ingest — spec 019 (Done: client, task, router, tests)
       - **[ADR-0012]** one-download safety revision (persist-raw-then-parse,
-        two-phase task, `etebs_downloads` ledger) — spec 019 revised,
-        implementation pending.
+        two-phase task, `etebs_downloads` ledger) — Done:
+        `fetch_and_persist_etebs` (retry=0, per-evrak commit) →
+        `process_etebs_downloads` (retry=2, storage-only), 005 reuse/fail
+        handling, loss-window regression test.
 - [x] ETEBS token-paste + tebliğ dashboard — spec 025 (Done: per-firm
       token storage, connected status with expiry countdown, tebliğ inbox
       with triage tags, 14 integration tests + frontend rewrite).
-- [ ] Marksoft local connector — ADR-0010 (Proposed: outbound-HTTPS
-      connector on customer machine, matter cache for `DOSYA_NO` matching).
-- [ ] Client email automation from tebliğ workflow — blocked on spec 020
-      (email infra, ADR-0009).
-- [ ] Zero-miss reminder/escalation with audit trail — extends spec 021.
+- [x] Marksoft local connector — ADR-0010 (Accepted: outbound-HTTPS
+      connector on customer machine, `marksoft_matters` cache table,
+      `POST /api/marksoft/sync` endpoint, API key auth, matter matching
+      in ETEBS ingestion, connector agent script).
+- [x] Client email automation from tebliğ workflow — spec 027 (Done:
+      auto-generate queued client email draft on ETEBS ingest when matter
+      has `client_user_id`, deduplication by evrak_no + template_key).
+- [x] Zero-miss reminder/escalation with audit trail — spec 028 (Done:
+      `deadline.escalated` audit event for overdue deadlines, deduplicated
+      by deadline_id + reminder_level).
 
 Exit criteria (pilot target, per ADR-0011):
 
