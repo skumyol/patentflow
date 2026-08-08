@@ -86,6 +86,11 @@ confirmed the sequence in chat. Six steps, preserved in
    page listing the data shared with *Türk Patent ve Marka Kurumu*
    (kimlik no, ad soyad, etc.); *Onayla* completes the OAuth redirect
    into EPATS.
+7. **EPATS landing page** (image `20.22.08 (6)`). The post-login
+   *Vekillik Sayfam* dashboard: fraud-warning banner, *Yeni Başvuru*,
+   *Dosyalarım (Vekil)* matter search, and the left-menu entry
+   **Elektronik Tebligat Sistemi (ETEBS)** — the click that enters the
+   legal mailbox and establishes `tebliğ tarihi` (see §2).
 
 Why this matters: any future human-initiated e-imza entry (ADR-0013,
 Proposed) must reproduce exactly this sequence from a local component —
