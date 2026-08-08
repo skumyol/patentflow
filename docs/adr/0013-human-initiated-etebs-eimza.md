@@ -85,7 +85,10 @@ is Accepted:
    sends the token to the VPS via outbound HTTPS. The human triggers it
    by clicking the button in PatentFlow's web UI, which sends a command
    to the local agent. Architecture parallels the Marksoft connector
-   (ADR-0010).
+   (ADR-0010). The exact manual sequence this agent would reproduce is
+   documented from the customer's own screenshots in
+   `docs/research/2026-08-etebs-api-findings.md` §2.1 (e-Devlet OAuth →
+   işlem kodu → e-imza desktop app → certificate → PIN → consent).
 
 2. **Browser extension**: a browser extension interfaces with the local
    e-imza middleware via native messaging, performs the EPATS/ETEBS flow

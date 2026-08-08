@@ -58,6 +58,44 @@ ADR-0011's workflow ("human authenticates → generates token → PatentFlow
 processes"). The authentication design is a legal constraint, not a
 technical limitation.
 
+### 2.1 Observed login flow (Mert's screenshots, 2026-08-07)
+
+Mert screen-captured the actual EPATS entry on 2026-08-07 (~20:22) and
+confirmed the sequence in chat. Six steps, preserved in
+`docs/example_documents/` ("WhatsApp Image 2026-08-07 at 20.22.*"):
+
+1. **e-Devlet Kapısı → Elektronik İmza tab** (image `20.22.07`). The
+   EPATS OAuth link redirects to `giris.turkiye.gov.tr` with client_id
+   `9ea51873-8e0e-42de-97cb-bd39a097b0e7` and redirect
+   `epats.turkpatent.gov.tr/eturkpatent/oauth/check_login/`. User picks
+   *Elektronik İmza*, enters T.C. Kimlik No + captcha.
+2. **İşlem Kodu displayed** (image `20.22.08`). A 6-digit code (e.g.
+   `752332`) is shown in the browser; the page polls while waiting for
+   the desktop app.
+3. **E-Devlet E-İmza Uygulaması 3.1.2 — card + code** (image
+   `20.22.08 (1)`). Desktop app: *Kart Tipi* dropdown ("Tubitak AKIS")
+   and the *İşlem Kodu* field where the browser code is typed.
+4. **Certificate selection + taahhütname** (image `20.22.08 (2)`). The
+   app shows the signing certificate (observed: an E-Tuğra nitelikli
+   elektronik sertifika, 3-year validity) next to the e-Devlet
+   taahhütname text; user clicks *DEVAM*.
+5. **PIN entry** (image `20.22.08 (3)`). Smart-card PIN on a randomized
+   on-screen keypad ("Dağınık Tuşlar"), then *İMZALA*.
+6. **Success + OAuth consent** (images `20.22.08 (4)`/`(5)`). App:
+   "e-imza işlemini başarıyla tamamladınız". Browser: e-Devlet consent
+   page listing the data shared with *Türk Patent ve Marka Kurumu*
+   (kimlik no, ad soyad, etc.); *Onayla* completes the OAuth redirect
+   into EPATS.
+
+Why this matters: any future human-initiated e-imza entry (ADR-0013,
+Proposed) must reproduce exactly this sequence from a local component —
+the e-imza hardware and PIN pad are physical/local by design, which is
+why ADR-0013 rules out a VPS-side implementation and prefers a local
+agent (approach 1). The screenshots also confirm there is no
+username/password path to script around: the captcha + hardware PIN pad
+are deliberate automation barriers, reinforcing that token acquisition
+stays human-initiated.
+
 ## 3. The token is a 24h GUID obtained from the ETEBS UI
 
 The official documentation says the token is obtained from the ETEBS user
