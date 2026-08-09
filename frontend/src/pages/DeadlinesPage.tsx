@@ -10,7 +10,7 @@ import {
   formatDate,
   groupDeadlines,
 } from "../lib/status";
-import type { DeadlineWithFile } from "../types";
+import type { DeadlineReview, DeadlineWithFile } from "../types";
 
 const FILTERS = [
   { value: "", label: "Tümü" },
@@ -20,9 +20,14 @@ const FILTERS = [
 
 export function DeadlinesPage() {
   const [deadlines, setDeadlines] = useState<DeadlineWithFile[]>([]);
+  const [reviewQueue, setReviewQueue] = useState<DeadlineReview[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [overrideId, setOverrideId] = useState<string | null>(null);
+  const [overrideDate, setOverrideDate] = useState("");
 
   useEffect(() => {
     setLoading(true);
@@ -48,6 +53,48 @@ export function DeadlinesPage() {
       stale = true;
     };
   }, [statusFilter]);
+
+  // Review queue (spec 023): needs_review deadlines with explainability.
+  // Fetched once on mount — approving a deadline removes it from this list.
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<DeadlineReview[]>("/deadlines/review")
+      .then((result) => {
+        if (!stale) setReviewQueue(result);
+      })
+      .catch(() => {
+        // 403 for clients is expected — the nav hides this page for them,
+        // but a direct visit should not crash.
+        if (!stale) setReviewQueue([]);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  async function approveDeadline(
+    deadlineId: string,
+    dueDate?: string,
+  ): Promise<void> {
+    setReviewError(null);
+    setApprovingId(deadlineId);
+    try {
+      await apiClient.post(`/deadlines/${deadlineId}/approve`, {
+        due_date: dueDate ?? undefined,
+      });
+      setReviewQueue((prev) => prev.filter((d) => d.id !== deadlineId));
+      // Refresh the normal list so the approved deadline appears there.
+      const refreshed = await apiClient.get<DeadlineWithFile[]>("/deadlines");
+      setDeadlines(refreshed);
+    } catch {
+      setReviewError("Süre onaylanamadı.");
+    } finally {
+      setApprovingId(null);
+      setOverrideId(null);
+      setOverrideDate("");
+    }
+  }
 
   const groups = groupDeadlines(deadlines);
   const isEmpty = deadlines.length === 0;
@@ -93,13 +140,134 @@ export function DeadlinesPage() {
           <p className="text-sm text-muted">Yükleniyor...</p>
         ) : error ? (
           <p className="text-sm text-danger">{error}</p>
-        ) : isEmpty ? (
-          <p className="rounded-[22px] border border-line bg-card p-8 text-center text-sm text-muted">
-            Henüz süre yok. Süreler, yüklenen resmî yazılardan otomatik olarak
-            çıkarılır.
-          </p>
         ) : (
           <div className="space-y-4">
+            {/* Review queue (spec 023 / ADR-005): unverified-rule deadlines
+                awaiting human approval. Shown above the normal list because
+                these are the things the engine guessed at — they need attention
+                before they go live. */}
+            {reviewQueue.length > 0 && (
+              <section>
+                <div className="mb-1.5 flex items-baseline gap-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-bronze">
+                    İnceleme bekleyen
+                  </h2>
+                  <span className="text-[11px] text-muted/70">
+                    {reviewQueue.length}
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-[22px] border border-line bg-card">
+                  {reviewQueue.map((deadline) => (
+                    <div
+                      key={deadline.id}
+                      className="border-b border-line px-4 py-3 last:border-b-0"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {deadline.deadline_type}
+                          </p>
+                          <p className="truncate text-xs text-muted">
+                            {deadline.application_no}
+                            {deadline.file_title
+                              ? ` · ${deadline.file_title}`
+                              : ""}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs text-muted">
+                          {formatDate(deadline.due_date)}
+                        </span>
+                      </div>
+                      {/* Explainability: rule, basis, offset, confidence. */}
+                      {deadline.rule_id && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                          {deadline.rule_description_tr && (
+                            <span>{deadline.rule_description_tr}</span>
+                          )}
+                          {deadline.basis_date && (
+                            <span>
+                              · Basis: {formatDate(deadline.basis_date)}
+                            </span>
+                          )}
+                          {deadline.offset_days != null && (
+                            <span>· +{deadline.offset_days} gün</span>
+                          )}
+                          {deadline.confidence === "low" && (
+                            <span className="rounded-full bg-bronze/14 px-1.5 py-0.5 font-bold text-bronze">
+                              Doğrulanmamış kural
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {/* Approve actions (spec 023). */}
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={approvingId === deadline.id}
+                          onClick={() => approveDeadline(deadline.id)}
+                          className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
+                        >
+                          {approvingId === deadline.id
+                            ? "Onaylanıyor..."
+                            : "Onayla"}
+                        </button>
+                        {overrideId === deadline.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="date"
+                              value={overrideDate}
+                              onChange={(e) => setOverrideDate(e.target.value)}
+                              className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink focus:border-accent focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={!overrideDate}
+                              onClick={() =>
+                                approveDeadline(deadline.id, overrideDate)
+                              }
+                              className="rounded-full bg-accent px-2 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
+                            >
+                              Kaydet
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOverrideId(null);
+                                setOverrideDate("");
+                              }}
+                              className="text-[11px] text-muted hover:text-ink"
+                            >
+                              İptal
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={approvingId === deadline.id}
+                            onClick={() => {
+                              setOverrideId(deadline.id);
+                              setOverrideDate(deadline.due_date);
+                            }}
+                            className="text-[11px] text-muted hover:text-ink"
+                          >
+                            Onayla + Tarih Değiştir
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {reviewError && (
+                  <p className="mt-1.5 text-xs text-danger">{reviewError}</p>
+                )}
+              </section>
+            )}
+            {isEmpty && reviewQueue.length === 0 && (
+              <p className="rounded-[22px] border border-line bg-card p-8 text-center text-sm text-muted">
+                Henüz süre yok. Süreler, yüklenen resmî yazılardan otomatik
+                olarak çıkarılır.
+              </p>
+            )}
             {/* Empty groups are omitted rather than rendered as empty headings —
                 a "Geciken" heading with nothing under it reads as a warning. */}
             {DEADLINE_GROUP_ORDER.filter((key) => groups[key].length > 0).map(

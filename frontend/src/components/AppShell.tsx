@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               to="/settings"
               className="text-[11px] text-cream/70 hover:text-cream"
             >
-              Şifre değiştir
+              Ayarlar
             </Link>
             <button
               type="button"
@@ -185,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               to="/settings"
               className="text-[11px] text-cream/70 hover:text-cream"
             >
-              Şifre
+              Ayarlar
             </Link>
             <button
               type="button"

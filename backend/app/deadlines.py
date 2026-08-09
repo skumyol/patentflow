@@ -115,6 +115,14 @@ def find_rule_for_firm(
     (spec 029). Returns the active DeadlineRuleConfig row or None.
 
     Uses the same substring-fold matching as find_rule.
+
+    Pre-seed fallback: if the firm has no rows in deadline_rule_configs
+    yet (it never opened the rules settings UI, which is where lazy
+    seeding happens), match against the hardcoded RULES list instead —
+    otherwise extraction would silently drop every rule-derived deadline
+    until someone visited the settings page. Once the firm has any rows
+    at all — even all inactive — the DB is authoritative and inactive
+    rules are not matched (spec 029 AC #7).
     """
     if action is None:
         return None
@@ -126,6 +134,33 @@ def find_rule_for_firm(
         .all()
     )
     folded = action.replace("i̇", "i").casefold()
+
+    if not rules:
+        # Distinguish "pre-seed, no rows" from "all rows inactive". Only
+        # the former falls back to the hardcoded list; the latter must
+        # respect the firm's choice to deactivate (AC #7).
+        any_row = (
+            db.query(DeadlineRuleConfig)
+            .filter_by(firm_id=firm_id)
+            .first()
+        )
+        if any_row is None:
+            for rule in RULES:
+                rule_folded = rule.action_keyword.replace("i̇", "i").casefold()
+                if rule_folded in folded:
+                    return DeadlineRuleConfig(
+                        id=uuid.uuid4(),
+                        firm_id=firm_id,
+                        rule_id=rule.rule_id,
+                        action_keyword=rule.action_keyword,
+                        offset_days=rule.offset_days,
+                        basis=rule.basis,
+                        legal_source=rule.legal_source,
+                        description_tr=rule.description_tr,
+                        is_active=True,
+                    )
+            return None
+
     for rule in rules:
         rule_folded = rule.action_keyword.replace("i̇", "i").casefold()
         if rule_folded in folded:

@@ -39,10 +39,19 @@ Tenant-scoped with RLS (ADR-0004). Columns:
 
 ### Seeding
 
-When a firm is created (or on migration for existing firms), the 5
-default rules from `app/deadlines.py` are inserted into
-`deadline_rule_configs` with `legal_source = NULL` (unverified) and
-`is_active = true`.
+Seeding is **lazy**: the 5 default rules from `app/deadlines.py` are
+inserted into `deadline_rule_configs` on the firm's first
+`GET /api/deadline-rules` call (the endpoint checks for existing rows
+and seeds if none). This matches AC #1 ("seeded with 5 defaults on first
+access"). There is no seeding hook on firm creation and no data-migration
+backfill for existing firms — the first settings-page visit populates
+the table.
+
+Because extraction may run before the firm ever opens the settings UI,
+`find_rule_for_firm` falls back to the hardcoded `RULES` list when the
+firm has **zero** rows in `deadline_rule_configs`. Once any rows exist
+(even all inactive), the DB is authoritative and the fallback does not
+apply — so inactive rules are still not matched (AC #7).
 
 ### API endpoints (staff-only)
 
@@ -61,20 +70,33 @@ default rules from `app/deadlines.py` are inserted into
 
 ### Extraction integration
 
-`find_rule` and `get_rule_by_id` now accept a `db: Session` and
-`firm_id: uuid.UUID` parameter. They query `deadline_rule_configs` for
-active rules belonging to the firm. The hardcoded `RULES` list remains
-as the seed source only.
+Two new functions were added rather than modifying the existing ones (so
+the hardcoded path stays non-breaking):
 
-`create_deadline_from_extraction` passes the DB session and firm_id
-through to `find_rule`.
+- `find_rule_for_firm(db, firm_id, action)` — matches an action keyword
+  against the firm's active `deadline_rule_configs` rows. Falls back to
+  the hardcoded `RULES` list when the firm has no rows yet (pre-seed),
+  so extraction works before the settings page is ever opened.
+- `get_rule_for_firm(db, firm_id, rule_id)` — looks up a rule by
+  `rule_id` for explainability. Falls back to the hardcoded `RULES` list
+  when the DB lookup returns nothing (for deadlines created before the
+  migration).
+
+The original `find_rule(action)` and `get_rule_by_id(rule_id)` are
+unchanged — they remain the hardcoded-only path used when no DB session
+is available.
+
+`create_deadline_from_extraction` accepts optional `db` and `firm_id`
+keyword arguments; when both are provided it calls `find_rule_for_firm`,
+otherwise it falls back to the hardcoded `find_rule`.
 
 ### Backward compatibility
 
-- The `RULES` list in `app/deadlines.py` remains as the seed source.
+- The `RULES` list in `app/deadlines.py` remains as the seed source and
+  as the pre-seed fallback for `find_rule_for_firm` / `get_rule_for_firm`.
 - Existing deadlines with `rule_id` values are unaffected — the rule_id
   is a stable string key stored on the deadline, not a FK.
-- `get_rule_by_id` falls back to the hardcoded `RULES` list when the
+- `get_rule_for_firm` falls back to the hardcoded `RULES` list when the
   DB-backed lookup returns nothing (for deadlines created before the
   migration).
 

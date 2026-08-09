@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from app.models import AuditEvent, Deadline, Firm, PatentFile, User
+from app.models import AuditEvent, Deadline, DeadlineRuleConfig, Firm, PatentFile, User
 from app.security import create_access_token, hash_password
 from tests.conftest import requires_disposable_db, wipe_all
 
@@ -140,6 +140,43 @@ def test_review_queue_scoped_to_firm(client, admin_engine):
     assert len(body) == 1
     assert body[0]["deadline_type"] == "itiraz"
     assert "cevap" not in response.text
+
+
+def test_review_queue_uses_firm_scoped_rule_description(client, admin_engine):
+    """A firm-created custom rule (not in the hardcoded RULES list) is
+    looked up via get_rule_for_firm, so its description_tr appears in the
+    review queue. Regression for the get_rule_by_id bug (spec 029)."""
+    session = Session(admin_engine, expire_on_commit=False)
+    firm, user, file = _seed_firm(
+        session, "Firm K", "k@test.com",
+        [{"deadline_type": "yenileme", "due_date": TODAY + timedelta(days=30),
+          "status": "needs_review", "rule_id": "yenileme", "confidence": "low"}],
+    )
+    # Seed a custom rule that is NOT in the hardcoded RULES list.
+    session.add(
+        DeadlineRuleConfig(
+            id=uuid.uuid4(),
+            firm_id=firm.id,
+            rule_id="yenileme",
+            action_keyword="yenileme",
+            offset_days=365,
+            basis="filing_date",
+            legal_source=None,
+            description_tr="Yenileme süresi (1 yıl)",
+            is_active=True,
+        )
+    )
+    session.commit()
+    session.close()
+
+    response = client.get("/deadlines/review", headers=_auth(user, firm))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["rule_id"] == "yenileme"
+    # Before the fix this was null — get_rule_by_id("yenileme") returned
+    # None because "yenileme" is not in the hardcoded RULES list.
+    assert body[0]["rule_description_tr"] == "Yenileme süresi (1 yıl)"
 
 
 # --- Approve ---

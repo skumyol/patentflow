@@ -65,6 +65,12 @@ export interface DeadlineRecord {
   due_date: string;
   description: string | null;
   status: string;
+  // Explainability fields (spec 023 / ADR-005). All nullable: manual and
+  // pre-migration deadlines have rule_id = null, confidence = null.
+  rule_id: string | null;
+  basis_date: string | null;
+  offset_days: number | null;
+  confidence: string | null;
 }
 
 /** A deadline joined to its file, from `GET /deadlines` (spec 009). Carries
@@ -73,6 +79,26 @@ export interface DeadlineWithFile extends DeadlineRecord {
   file_id: string;
   application_no: string;
   file_title: string | null;
+}
+
+/** A needs_review deadline with explainability, from `GET /deadlines/review`
+ * (spec 023). Extends DeadlineWithFile with the rule's Turkish description. */
+export interface DeadlineReview extends DeadlineWithFile {
+  rule_description_tr: string | null;
+}
+
+/** A per-firm configurable deadline rule, from `GET /api/deadline-rules`
+ * (spec 029). Staff can edit offsets, mark verified (legal_source), and
+ * add custom rules. */
+export interface DeadlineRuleConfig {
+  id: string;
+  rule_id: string;
+  action_keyword: string;
+  offset_days: number;
+  basis: string;
+  legal_source: string | null;
+  description_tr: string;
+  is_active: boolean;
 }
 
 export interface FileDetail extends FileRecord {

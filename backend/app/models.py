@@ -473,9 +473,11 @@ class DeadlineRuleConfig(Base):
     """Per-firm configurable deadline rules (spec 029).
 
     Replaces the hardcoded RULES list in app/deadlines.py with DB-backed,
-    per-firm rules. Seeded from the defaults on firm creation. The
-    extraction engine consults these rules when matching actions to
-    deadlines.
+    per-firm rules. Seeded lazily from the defaults on the firm's first
+    GET /api/deadline-rules (not on firm creation). The extraction engine
+    consults these rules when matching actions to deadlines; if the firm
+    has no rows yet, find_rule_for_firm falls back to the hardcoded RULES
+    list so extraction still works pre-seed.
 
     Tenant-scoped via firm_id, covered by RLS (ADR-0004).
     """

@@ -678,13 +678,29 @@ export function FileDetailPage() {
                         meta={[
                           `Son tarih: ${formatDate(deadline.due_date)}`,
                           deadline.description,
+                          deadline.rule_id
+                            ? `Kural: ${deadline.rule_id}${
+                                deadline.basis_date
+                                  ? ` · Basis: ${formatDate(deadline.basis_date)}`
+                                  : ""
+                              }${
+                                deadline.offset_days != null
+                                  ? ` · +${deadline.offset_days} gün`
+                                  : ""
+                              }`
+                            : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                         statusLabel={tag.label}
                         statusVariant={tag.variant}
                         actions={
-                          <div className="flex gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            {deadline.confidence === "low" && (
+                              <span className="rounded-full bg-bronze/14 px-1.5 py-0.5 text-[11px] font-bold text-bronze">
+                                Doğrulanmamış kural
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() => startEditDeadline(deadline)}

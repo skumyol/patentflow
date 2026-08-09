@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.core.database import get_db
-from app.deadlines import get_rule_by_id
+from app.deadlines import get_rule_for_firm
 from app.ics import generate_ics
 from app.models import Deadline, PatentFile
 from app.schemas import (
@@ -380,7 +380,11 @@ def list_review_queue(
     result = []
     for row in rows:
         mapping = row._mapping
-        rule = get_rule_by_id(mapping.rule_id) if mapping.rule_id else None
+        rule = (
+            get_rule_for_firm(db, current_user.firm_id, mapping.rule_id)
+            if mapping.rule_id
+            else None
+        )
         result.append(
             DeadlineReviewOut(
                 id=mapping.id,
