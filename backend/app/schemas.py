@@ -367,3 +367,79 @@ class FeeScheduleEntryCreate(BaseModel):
     total_amount: float
     effective_from: date
     source_description: str | None = None
+
+
+# --- EPATS workflow helper (spec 031) ---
+
+
+class ChecklistItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    label: str
+    is_checked: bool
+    checked_at: datetime | None = None
+    sort_order: int
+
+
+class ChecklistOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    file_id: uuid.UUID
+    action_type: str
+    title: str
+    status: str
+    filed_date: date | None = None
+    filed_by: uuid.UUID | None = None
+    receipt_document_id: uuid.UUID | None = None
+    notes: str | None = None
+    items: list[ChecklistItemOut] = []
+
+
+class ChecklistCreate(BaseModel):
+    file_id: uuid.UUID
+    action_type: str
+    title: str
+    notes: str | None = None
+
+
+class ChecklistItemToggle(BaseModel):
+    is_checked: bool
+
+
+class ChecklistFile(BaseModel):
+    filed_date: date
+    receipt_document_id: uuid.UUID | None = None
+    notes: str | None = None
+
+
+# --- Portfolio analytics (spec 032) ---
+
+
+class DeadlineRiskDistribution(BaseModel):
+    overdue: int
+    due_within_7_days: int
+    due_within_30_days: int
+    in_grace_period: int
+    completed_this_month: int
+    cancelled: int
+
+
+class AnnuityExposure(BaseModel):
+    next_year_total: float
+    next_year_count: int
+    year_after_total: float
+    year_after_count: int
+    three_year_total: float
+    three_year_count: int
+    at_risk_count: int
+    at_risk_total: float
+
+
+class PortfolioAnalytics(BaseModel):
+    matters_by_ip_type: dict[str, int]
+    matters_by_status: dict[str, int]
+    filings_by_year: dict[str, int]
+    deadline_risk: DeadlineRiskDistribution
+    annuity_exposure: AnnuityExposure

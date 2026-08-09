@@ -97,6 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { to: "/deadlines", label: "Süreler", matches: ["/deadlines"] },
           { to: "/audit", label: "Denetim", matches: ["/audit"] },
           { to: "/reports", label: "Raporlar", matches: ["/reports"] },
+          { to: "/analytics", label: "Analiz", matches: ["/analytics"] },
           { to: "/etebs", label: "E-Tebligat", matches: ["/etebs"] },
         ];
   const isActive = (matches: string[]) =>

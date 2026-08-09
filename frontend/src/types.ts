@@ -266,3 +266,56 @@ export interface FeeScheduleEntry {
   effective_to: string | null;
   source_description: string | null;
 }
+
+/** An EPATS checklist item, from `GET /api/epats-checklists` (spec 031). */
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  is_checked: boolean;
+  checked_at: string | null;
+  sort_order: number;
+}
+
+/** An EPATS action checklist for a matter, from `GET /api/epats-checklists`
+ * (spec 031). Preparation/tracking only — PatentFlow does not file in EPATS. */
+export interface EpatsChecklist {
+  id: string;
+  file_id: string;
+  action_type: string;
+  title: string;
+  status: "preparing" | "filed" | "cancelled";
+  filed_date: string | null;
+  filed_by: string | null;
+  receipt_document_id: string | null;
+  notes: string | null;
+  items: ChecklistItem[];
+}
+
+/** Portfolio analytics from `GET /api/analytics/portfolio` (spec 032). */
+export interface DeadlineRiskDistribution {
+  overdue: number;
+  due_within_7_days: number;
+  due_within_30_days: number;
+  in_grace_period: number;
+  completed_this_month: number;
+  cancelled: number;
+}
+
+export interface AnnuityExposure {
+  next_year_total: number;
+  next_year_count: number;
+  year_after_total: number;
+  year_after_count: number;
+  three_year_total: number;
+  three_year_count: number;
+  at_risk_count: number;
+  at_risk_total: number;
+}
+
+export interface PortfolioAnalytics {
+  matters_by_ip_type: Record<string, number>;
+  matters_by_status: Record<string, number>;
+  filings_by_year: Record<string, number>;
+  deadline_risk: DeadlineRiskDistribution;
+  annuity_exposure: AnnuityExposure;
+}

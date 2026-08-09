@@ -579,6 +579,74 @@ class AnnuityPayment(Base):
     )
 
 
+class EpatsChecklist(Base):
+    """EPATS action checklist for a matter (spec 031).
+
+    Preparation/tracking only — PatentFlow does NOT file in EPATS. The
+    operator completes the action in EPATS manually and records
+    confirmation here. Tenant-scoped via firm_id, covered by RLS.
+    """
+
+    __tablename__ = "epats_checklists"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patent_files.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    action_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), default="preparing", server_default="preparing"
+    )
+    filed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    filed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id")
+    )
+    receipt_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id")
+    )
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class EpatsChecklistItem(Base):
+    """Individual checklist item within an EPATS checklist (spec 031).
+
+    Tenant-scoped via firm_id, covered by RLS. Items are seeded from
+    CHECKLIST_TEMPLATES on checklist creation.
+    """
+
+    __tablename__ = "epats_checklist_items"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    checklist_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("epats_checklists.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    is_checked: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
 # Every table above except `firms` itself carries `firm_id` and is protected
 # by Postgres RLS -- see alembic/versions/0001_initial.py and
 # docs/adr/0004-tenant-isolation-row-level-security.md. Adding a new
@@ -601,4 +669,6 @@ TENANT_SCOPED_TABLES = (
     "marksoft_matters",
     "deadline_rule_configs",
     "annuity_payments",
+    "epats_checklists",
+    "epats_checklist_items",
 )

@@ -24,6 +24,8 @@ TABLES_IN_DELETE_ORDER = (
     "marksoft_matters",    # references firms only (ADR-0010 / spec 026)
     "deadline_rule_configs",  # references firms only (spec 029)
     "annuity_payments",  # references firms/patent_files (spec 030)
+    "epats_checklist_items",  # references firms/epats_checklists (spec 031)
+    "epats_checklists",  # references firms/patent_files (spec 031)
     "fee_schedule_entries",  # global, no FKs (spec 030)
     "user_feedback",
     "ai_drafts",
