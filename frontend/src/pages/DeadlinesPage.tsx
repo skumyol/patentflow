@@ -10,7 +10,7 @@ import {
   formatDate,
   groupDeadlines,
 } from "../lib/status";
-import type { DeadlineReview, DeadlineWithFile } from "../types";
+import type { AnnuityRecord, DeadlineReview, DeadlineWithFile } from "../types";
 
 const FILTERS = [
   { value: "", label: "Tümü" },
@@ -28,6 +28,8 @@ export function DeadlinesPage() {
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [overrideId, setOverrideId] = useState<string | null>(null);
   const [overrideDate, setOverrideDate] = useState("");
+  const [annuities, setAnnuities] = useState<AnnuityRecord[]>([]);
+  const [annuityError, setAnnuityError] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -67,6 +69,26 @@ export function DeadlinesPage() {
         // 403 for clients is expected — the nav hides this page for them,
         // but a direct visit should not crash.
         if (!stale) setReviewQueue([]);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  // Annuities (spec 030): upcoming patent renewal fees. Fetched once on
+  // mount — separate from the prosecution deadlines above.
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<AnnuityRecord[]>("/api/annuities?years_ahead=3")
+      .then((result) => {
+        if (!stale) setAnnuities(result);
+      })
+      .catch(() => {
+        if (!stale) {
+          setAnnuities([]);
+          setAnnuityError("Yıllık ücretler yüklenemedi.");
+        }
       });
     return () => {
       stale = true;
@@ -323,6 +345,73 @@ export function DeadlinesPage() {
               ),
             )}
           </div>
+        )}
+
+        {/* Annuities / renewal fees (spec 030). Computed from filing_date,
+            not stored in the deadlines table. Shown as a separate section
+            below prosecution deadlines. */}
+        {(annuities.length > 0 || annuityError) && (
+          <section className="mt-6">
+            <div className="mb-1.5 flex items-baseline gap-2">
+              <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                Yıllık ücretler
+              </h2>
+              <span className="text-[11px] text-muted/70">
+                {annuities.length}
+              </span>
+            </div>
+            {annuityError ? (
+              <p className="text-xs text-danger">{annuityError}</p>
+            ) : (
+              <div className="overflow-hidden rounded-[22px] border border-line bg-card">
+                {annuities.map((ann) => {
+                  const overdue = ann.is_overdue;
+                  const inGrace = ann.is_in_grace;
+                  const paid = ann.status === "paid";
+                  return (
+                    <Link
+                      key={`${ann.file_id}-${ann.annuity_year}`}
+                      to={`/files/${ann.file_id}`}
+                      className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 last:border-b-0 hover:bg-cream/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {ann.annuity_year}. yıl ücreti
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {ann.application_no}
+                          {ann.file_title ? ` · ${ann.file_title}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <div className="hidden text-right text-xs text-muted sm:block">
+                          {ann.fee_total != null && (
+                            <p className="font-semibold text-ink">
+                              ₺{ann.fee_total.toLocaleString("tr-TR")}
+                            </p>
+                          )}
+                          <p>
+                            {paid
+                              ? `Ödendi ${formatDate(ann.paid_date ?? "")}`
+                              : formatDate(ann.due_date)}
+                          </p>
+                        </div>
+                        {paid ? (
+                          <StatusTag variant="green">Ödendi</StatusTag>
+                        ) : overdue ? (
+                          <StatusTag variant="red">Gecikmiş</StatusTag>
+                        ) : inGrace ? (
+                          <StatusTag variant="bronze">Ek sürede</StatusTag>
+                        ) : (
+                          <StatusTag variant="neutral">Bekleyen</StatusTag>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
       </div>
     </AppShell>

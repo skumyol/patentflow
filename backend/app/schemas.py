@@ -288,3 +288,82 @@ class DeadlineUrgencyOut(BaseModel):
     due_today: int
     due_within_7_days: int
     due_within_30_days: int
+
+
+# --- Fee/renewal tracking (spec 030) ---
+
+
+class AnnuityOut(BaseModel):
+    """A computed or paid annuity for a patent (spec 030)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    file_id: uuid.UUID
+    application_no: str
+    file_title: str | None
+    filing_date: date
+    annuity_year: int
+    due_date: date
+    grace_deadline: date
+    fee_total: float | None
+    is_overdue: bool
+    is_in_grace: bool
+    status: str  # unpaid | paid | lapsed
+    paid_date: date | None = None
+    paid_amount: float | None = None
+
+
+class AnnuityPay(BaseModel):
+    """Request body for recording an annuity payment."""
+
+    paid_date: date
+    paid_amount: float
+    is_grace_period: bool = False
+
+
+class AnnuityPaymentOut(BaseModel):
+    """A stored annuity payment record."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    file_id: uuid.UUID
+    annuity_year: int
+    due_date: date
+    paid_date: date | None
+    paid_amount: float | None
+    is_grace_period: bool
+    status: str
+
+
+class FeeScheduleEntryOut(BaseModel):
+    """An active or historical fee schedule entry (spec 030)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    fee_code: str
+    description_tr: str
+    annuity_year: int | None
+    base_amount: float
+    vat_amount: float
+    statutory_charge: float
+    total_amount: float
+    currency: str
+    effective_from: date
+    effective_to: date | None
+    source_description: str | None
+
+
+class FeeScheduleEntryCreate(BaseModel):
+    """Request body for adding a new fee schedule entry."""
+
+    fee_code: str
+    description_tr: str
+    annuity_year: int | None = None
+    base_amount: float
+    vat_amount: float = 0
+    statutory_charge: float = 0
+    total_amount: float
+    effective_from: date
+    source_description: str | None = None

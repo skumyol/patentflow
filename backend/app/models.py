@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -505,6 +506,79 @@ class DeadlineRuleConfig(Base):
     )
 
 
+class FeeScheduleEntry(Base):
+    """Versioned TÜRKPATENT fee amounts (spec 030).
+
+    Global reference data — NOT tenant-scoped, NOT covered by RLS.
+    Every firm sees the same statutory fees. The fee_code is TÜRKPATENT's
+    stable code (e.g. "01.01.23" = 3rd-year annuity). A fee_code has at
+    most one active entry at any time (effective_to IS NULL or >= today).
+    When a new tariff takes effect, the previous entry's effective_to is
+    set to the day before the new entry's effective_from.
+    """
+
+    __tablename__ = "fee_schedule_entries"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    fee_code: Mapped[str] = mapped_column(String(20), nullable=False)
+    description_tr: Mapped[str] = mapped_column(Text, nullable=False)
+    annuity_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    base_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    vat_amount: Mapped[float] = mapped_column(
+        Numeric(12, 2), nullable=False, default=0, server_default="0"
+    )
+    statutory_charge: Mapped[float] = mapped_column(
+        Numeric(12, 2), nullable=False, default=0, server_default="0"
+    )
+    total_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(
+        String(3), nullable=False, default="TRY", server_default="TRY"
+    )
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source_description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AnnuityPayment(Base):
+    """Records an annuity payment for a specific patent (spec 030).
+
+    Tenant-scoped via firm_id, covered by RLS (ADR-0004). One row per
+    (file_id, annuity_year). Created on first payment; the annuity list
+    endpoint computes unpaid years on the fly from filing_date.
+    """
+
+    __tablename__ = "annuity_payments"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patent_files.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    annuity_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_amount: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    is_grace_period: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="unpaid", server_default="unpaid"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 # Every table above except `firms` itself carries `firm_id` and is protected
 # by Postgres RLS -- see alembic/versions/0001_initial.py and
 # docs/adr/0004-tenant-isolation-row-level-security.md. Adding a new
@@ -526,4 +600,5 @@ TENANT_SCOPED_TABLES = (
     "firm_sms_settings",
     "marksoft_matters",
     "deadline_rule_configs",
+    "annuity_payments",
 )

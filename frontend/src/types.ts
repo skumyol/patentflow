@@ -230,3 +230,39 @@ export interface DeadlineUrgency {
   due_within_7_days: number;
   due_within_30_days: number;
 }
+
+/** A computed or paid annuity for a patent, from `GET /api/annuities`
+ * (spec 030). Annuity deadlines are computed from filing_date, not
+ * stored in the deadlines table. */
+export interface AnnuityRecord {
+  file_id: string;
+  application_no: string;
+  file_title: string | null;
+  filing_date: string;
+  annuity_year: number;
+  due_date: string;
+  grace_deadline: string;
+  fee_total: number | null;
+  is_overdue: boolean;
+  is_in_grace: boolean;
+  status: "unpaid" | "paid" | "lapsed";
+  paid_date: string | null;
+  paid_amount: number | null;
+}
+
+/** A fee schedule entry, from `GET /api/fee-schedule` (spec 030). Global
+ * reference data — not tenant-scoped. */
+export interface FeeScheduleEntry {
+  id: string;
+  fee_code: string;
+  description_tr: string;
+  annuity_year: number | null;
+  base_amount: number;
+  vat_amount: number;
+  statutory_charge: number;
+  total_amount: number;
+  currency: string;
+  effective_from: string;
+  effective_to: string | null;
+  source_description: string | null;
+}

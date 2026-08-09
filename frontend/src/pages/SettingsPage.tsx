@@ -2,7 +2,7 @@ import { type SubmitEvent, useEffect, useState } from "react";
 import { AppShell } from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, apiClient } from "../lib/apiClient";
-import type { DeadlineRuleConfig } from "../types";
+import type { DeadlineRuleConfig, FeeScheduleEntry } from "../types";
 
 const BASIS_OPTIONS = [
   "notification_date",
@@ -137,6 +137,7 @@ export function SettingsPage() {
           </div>
 
           {isStaff && <DeadlineRulesSection />}
+          {isStaff && <FeeScheduleSection />}
         </div>
       </div>
     </AppShell>
@@ -528,6 +529,248 @@ function DeadlineRulesSection() {
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Fee schedule management (spec 030). Staff-only — the backend enforces
+ * require_staff on every /api/fee-schedule endpoint. Shows the active
+ * TÜRKPATENT fee tariff and allows adding new entries (which closes the
+ * previous active entry for the same fee_code). */
+function FeeScheduleSection() {
+  const [entries, setEntries] = useState<FeeScheduleEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    fee_code: "",
+    description_tr: "",
+    annuity_year: "",
+    base_amount: "",
+    total_amount: "",
+    effective_from: "",
+  });
+
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<FeeScheduleEntry[]>("/api/fee-schedule")
+      .then((result) => {
+        if (!stale) setEntries(result);
+      })
+      .catch(() => {
+        if (!stale) setError("Ücret tarifesi yüklenemedi.");
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await apiClient.post("/api/fee-schedule", {
+        fee_code: form.fee_code,
+        description_tr: form.description_tr,
+        annuity_year: form.annuity_year
+          ? Number.parseInt(form.annuity_year, 10)
+          : null,
+        base_amount: Number.parseFloat(form.base_amount),
+        total_amount: Number.parseFloat(form.total_amount),
+        effective_from: form.effective_from,
+      });
+      setShowForm(false);
+      setForm({
+        fee_code: "",
+        description_tr: "",
+        annuity_year: "",
+        base_amount: "",
+        total_amount: "",
+        effective_from: "",
+      });
+      const refreshed =
+        await apiClient.get<FeeScheduleEntry[]>("/api/fee-schedule");
+      setEntries(refreshed);
+    } catch (err) {
+      setFormError(
+        err instanceof ApiError ? err.detail : "Ücret girişi eklenemedi.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="rounded-[22px] border border-line bg-card p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-ink">Ücret tarifesi</h2>
+        {!showForm && (
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+          >
+            Yeni tarife ekle
+          </button>
+        )}
+      </div>
+
+      {showForm && (
+        <form
+          onSubmit={handleSubmit}
+          className="mb-4 grid grid-cols-1 gap-3 rounded-[14px] border border-line bg-cream/40 p-3 sm:grid-cols-2"
+        >
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Ücret kodu<span className="text-danger"> *</span>
+            </span>
+            <input
+              required
+              placeholder="01.01.03"
+              value={form.fee_code}
+              onChange={(e) => setForm({ ...form, fee_code: e.target.value })}
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Açıklama<span className="text-danger"> *</span>
+            </span>
+            <input
+              required
+              placeholder="3. yıl yıllık ücret"
+              value={form.description_tr}
+              onChange={(e) =>
+                setForm({ ...form, description_tr: e.target.value })
+              }
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">Yıllık ücret yılı</span>
+            <input
+              type="number"
+              placeholder="3"
+              value={form.annuity_year}
+              onChange={(e) =>
+                setForm({ ...form, annuity_year: e.target.value })
+              }
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Geçerlilik başlangıcı<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="date"
+              required
+              value={form.effective_from}
+              onChange={(e) =>
+                setForm({ ...form, effective_from: e.target.value })
+              }
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Taban tutar (₺)<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="number"
+              step="0.01"
+              required
+              value={form.base_amount}
+              onChange={(e) =>
+                setForm({ ...form, base_amount: e.target.value })
+              }
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Toplam tutar (₺)<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="number"
+              step="0.01"
+              required
+              value={form.total_amount}
+              onChange={(e) =>
+                setForm({ ...form, total_amount: e.target.value })
+              }
+              className="w-full rounded-[14px] border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+          <div className="flex gap-2 sm:col-span-2">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-[14px] bg-accent px-4 py-2 text-sm font-medium text-cream hover:bg-accent/90 disabled:opacity-60"
+            >
+              {submitting ? "Ekleniyor..." : "Ekle"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(false);
+                setFormError(null);
+              }}
+              className="rounded-[14px] border border-line px-4 py-2 text-sm text-muted hover:text-ink"
+            >
+              İptal
+            </button>
+          </div>
+          {formError && (
+            <p className="text-xs text-danger sm:col-span-2">{formError}</p>
+          )}
+        </form>
+      )}
+
+      {loading ? (
+        <p className="text-sm text-muted">Yükleniyor...</p>
+      ) : error ? (
+        <p className="text-sm text-danger">{error}</p>
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-muted">Henüz ücret tarifesi yok.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs text-muted">
+                <th className="pb-2 pr-3 font-semibold">Kod</th>
+                <th className="pb-2 pr-3 font-semibold">Açıklama</th>
+                <th className="pb-2 pr-3 text-right font-semibold">Tutar</th>
+                <th className="pb-2 pr-3 font-semibold">Geçerli</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={entry.id} className="border-b border-line/50">
+                  <td className="py-2 pr-3 font-mono text-xs text-ink">
+                    {entry.fee_code}
+                  </td>
+                  <td className="py-2 pr-3 text-ink">{entry.description_tr}</td>
+                  <td className="py-2 pr-3 text-right font-semibold text-ink">
+                    ₺{entry.total_amount.toLocaleString("tr-TR")}
+                  </td>
+                  <td className="py-2 pr-3 text-xs text-muted">
+                    {entry.effective_from}
+                    {entry.effective_to ? ` → ${entry.effective_to}` : " →"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

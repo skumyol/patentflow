@@ -18,11 +18,13 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.settings import settings
 from app.routers.audit import router as audit_router
+from app.routers.annuities import router as annuities_router
 from app.routers.auth import router as auth_router
 from app.routers.deadline_rules import router as deadline_rules_router
 from app.routers.deadlines import router as deadlines_router
 from app.routers.drafts import router as drafts_router
 from app.routers.etebs import router as etebs_router
+from app.routers.fee_schedule import router as fee_schedule_router
 from app.routers.files import router as files_router
 from app.routers.import_ import router as import_router
 from app.routers.marksoft import router as marksoft_router
@@ -61,6 +63,8 @@ app.include_router(etebs_router)
 app.include_router(settings_router)
 app.include_router(marksoft_router)
 app.include_router(deadline_rules_router)
+app.include_router(annuities_router)
+app.include_router(fee_schedule_router)
 
 
 @app.get("/health")

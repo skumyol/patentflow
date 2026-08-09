@@ -67,7 +67,7 @@ Exit criteria:
 ## Phase 3 — Deadline Rule Engine
 
 Duration: 4–8 weeks
-Status: **Partially implemented** — 017 (.ics export, Done), 022 (urgency alerts, Done), 023 (rule library + explainability + review queue, Done). Reminder engine still blocked on email infra (spec 020).
+Status: **Partially implemented** — 017 (.ics export, Done), 020/021 (reminder engine + email infra, Done per ADR-0009), 022 (urgency alerts, Done), 023 (rule library + explainability + review queue, Done), 029 (configurable per-firm rules, Done). Fee/renewal tracking (spec 030, Approved) is the remaining item.
 
 Build:
 

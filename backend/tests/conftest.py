@@ -23,6 +23,8 @@ TABLES_IN_DELETE_ORDER = (
     "firm_sms_settings",   # references firms only (ADR-0016)
     "marksoft_matters",    # references firms only (ADR-0010 / spec 026)
     "deadline_rule_configs",  # references firms only (spec 029)
+    "annuity_payments",  # references firms/patent_files (spec 030)
+    "fee_schedule_entries",  # global, no FKs (spec 030)
     "user_feedback",
     "ai_drafts",
     "deadlines",
