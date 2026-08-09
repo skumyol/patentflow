@@ -7,64 +7,27 @@ deadline_risk distribution, annuity_exposure, RLS isolation, and auth.
 from datetime import date
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.core.settings import settings
-from app.models import Deadline, FeeScheduleEntry, Firm, PatentFile, User
-from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.models import Deadline, FeeScheduleEntry
+from app.security import create_access_token
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import (
+    auth_headers,
+    seed_client_user,
+    seed_firm,
+    seed_file,
+)
 
 pytestmark = requires_disposable_db
 
 
-@pytest.fixture
-def admin_engine():
-    engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
-
-
 def _seed(admin_engine, firm_name="Test Firm"):
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name=firm_name)
-    session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id,
-        email=f"staff@{firm_name.lower().replace(' ', '')}.com",
-        password_hash=hash_password("test123456"),
-    )
-    session.add(staff)
-    session.commit()
-    session.close()
-    return firm, staff
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
+    return seed_firm(admin_engine, firm_name)
 
 
 def _seed_file(admin_engine, firm_id, app_no, filing_date, ip_type="patent", status="draft"):
-    session = Session(admin_engine, expire_on_commit=False)
-    file = PatentFile(
-        firm_id=firm_id,
-        application_no=app_no,
-        title=f"Test {app_no}",
-        filing_date=filing_date,
-        ip_type=ip_type,
-        status=status,
-    )
-    session.add(file)
-    session.commit()
-    session.close()
+    file = seed_file(admin_engine, firm_id, app_no, filing_date=filing_date, ip_type=ip_type, status=status)
     return file.id
 
 
@@ -102,7 +65,7 @@ def test_matters_by_ip_type(admin_engine, client):
     _seed_file(admin_engine, firm.id, "T1", date(2020, 4, 1), "trademark")
     _seed_file(admin_engine, firm.id, "T2", date(2020, 5, 1), "trademark")
     _seed_file(admin_engine, firm.id, "D1", date(2020, 6, 1), "design")
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     assert r.status_code == 200
@@ -116,7 +79,7 @@ def test_matters_by_ip_type_includes_null(admin_engine, client):
     """A file with ip_type=NULL is counted as 'belirsiz'."""
     firm, staff = _seed(admin_engine)
     _seed_file(admin_engine, firm.id, "X1", date(2020, 1, 1), ip_type=None)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     assert r.status_code == 200
@@ -132,7 +95,7 @@ def test_filings_by_year(admin_engine, client):
     _seed_file(admin_engine, firm.id, "A", date(2020, 3, 15), "patent")
     _seed_file(admin_engine, firm.id, "B", date(2021, 6, 20), "patent")
     _seed_file(admin_engine, firm.id, "C", date(2021, 9, 10), "patent")
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     data = r.json()
@@ -144,7 +107,7 @@ def test_filings_by_year_excludes_null_filing_date(admin_engine, client):
     """A file with filing_date=NULL is not counted."""
     firm, staff = _seed(admin_engine)
     _seed_file(admin_engine, firm.id, "N1", None, "patent")
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     data = r.json()
@@ -165,7 +128,7 @@ def test_deadline_risk_overdue(admin_engine, client):
     ))
     session.commit()
     session.close()
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     assert r.json()["deadline_risk"]["overdue"] == 1
@@ -184,7 +147,7 @@ def test_deadline_risk_due_within_7_days(admin_engine, client):
     ))
     session.commit()
     session.close()
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     assert r.json()["deadline_risk"]["due_within_7_days"] == 1
@@ -201,7 +164,7 @@ def test_annuity_exposure_next_year(admin_engine, client):
     # If today is 2026-08-09, next_year=2027. We need an annuity due in 2027.
     # Patent filed 2024-01-10: 3rd annuity due 2027-01-10 -> next_year (2027)
     _seed_file(admin_engine, firm.id, "P1", date(2024, 1, 10), "patent")
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     data = r.json()
@@ -219,7 +182,7 @@ def test_annuity_exposure_at_risk(admin_engine, client):
     # Patent filed 2023-03-10: 3rd annuity due 2026-03-10, grace to 2026-09-10
     # Today 2026-08-09 is within grace -> at risk
     _seed_file(admin_engine, firm.id, "P1", date(2023, 3, 10), "patent")
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     data = r.json()
@@ -233,19 +196,8 @@ def test_annuity_exposure_at_risk(admin_engine, client):
 
 def test_non_staff_cannot_access(admin_engine, client):
     """Client token gets 403."""
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name="Test Firm")
-    session.add(firm)
-    session.flush()
-    client_user = User(
-        firm_id=firm.id,
-        email="client@test.com",
-        password_hash=hash_password("test123456"),
-        role="client",
-    )
-    session.add(client_user)
-    session.commit()
-    session.close()
+    firm, _ = seed_firm(admin_engine)
+    client_user = seed_client_user(admin_engine, firm.id)
 
     headers = {"Authorization": f"Bearer {create_access_token(user_id=client_user.id, firm_id=firm.id)}"}
     r = client.get("/api/analytics/portfolio", headers=headers)
@@ -255,7 +207,7 @@ def test_non_staff_cannot_access(admin_engine, client):
 def test_empty_firm_returns_zeros(admin_engine, client):
     """A fresh firm with no data returns all zeros and empty dicts."""
     firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/analytics/portfolio", headers=headers)
     assert r.status_code == 200

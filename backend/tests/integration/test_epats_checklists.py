@@ -10,56 +10,24 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import AuditEvent, EpatsChecklist, Firm, PatentFile, User
+from app.models import AuditEvent
 from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_client_user, seed_firm, seed_file
 
 pytestmark = requires_disposable_db
 
 
-@pytest.fixture
-def admin_engine():
-    from sqlalchemy import create_engine
-    from app.core.settings import settings
-    engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
-
-
 def _seed(admin_engine, firm_name="Test Firm"):
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name=firm_name)
-    session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id,
-        email=f"staff@{firm_name.lower().replace(' ', '')}.com",
-        password_hash=hash_password("test123456"),
-    )
-    session.add(staff)
-    session.flush()
-    file = PatentFile(
-        firm_id=firm.id,
-        application_no="2020/12345",
-        title="Test Patent",
+    firm, staff = seed_firm(admin_engine, firm_name)
+    file = seed_file(
+        admin_engine,
+        firm.id,
+        "2020/12345",
         filing_date=date(2020, 6, 15),
-        ip_type="patent",
+        title="Test Patent",
     )
-    session.add(file)
-    session.commit()
-    session.close()
     return firm, staff, file
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
 
 
 # --- Creation ---
@@ -68,7 +36,7 @@ def _auth(user, firm):
 def test_create_checklist_seeds_template_items(admin_engine, client):
     """POST with action_type='search_request' creates 4 items."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -91,7 +59,7 @@ def test_create_checklist_seeds_template_items(admin_engine, client):
 def test_create_checklist_invalid_action_type_422(admin_engine, client):
     """POST with action_type='unknown' returns 422."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -108,7 +76,7 @@ def test_create_checklist_invalid_action_type_422(admin_engine, client):
 def test_create_checklist_creates_audit_event(admin_engine, client):
     """Creating a checklist records an epats.checklist.create audit event."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     client.post(
         "/api/epats-checklists",
@@ -132,7 +100,7 @@ def test_create_checklist_creates_audit_event(admin_engine, client):
 def test_list_checklists_by_file(admin_engine, client):
     """GET returns checklists for the file."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     client.post(
         "/api/epats-checklists",
@@ -156,7 +124,7 @@ def test_list_checklists_by_file(admin_engine, client):
 def test_list_checklists_empty(admin_engine, client):
     """GET for a file with no checklists returns empty list."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.get(f"/api/epats-checklists?file_id={file.id}", headers=headers)
     assert r.status_code == 200
@@ -169,7 +137,7 @@ def test_list_checklists_empty(admin_engine, client):
 def test_toggle_item_sets_checked_at(admin_engine, client):
     """PATCH sets is_checked=True and checked_at is not null."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -192,7 +160,7 @@ def test_toggle_item_sets_checked_at(admin_engine, client):
 def test_toggle_item_uncheck_clears_checked_at(admin_engine, client):
     """PATCH with is_checked=False clears checked_at."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -222,7 +190,7 @@ def test_toggle_item_uncheck_clears_checked_at(admin_engine, client):
 def test_record_filing_sets_status_and_audits(admin_engine, client):
     """POST /file sets status='filed' and creates an audit event."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -253,7 +221,7 @@ def test_record_filing_sets_status_and_audits(admin_engine, client):
 def test_cancel_checklist(admin_engine, client):
     """DELETE sets status='cancelled'."""
     firm, staff, file = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/epats-checklists",
@@ -274,8 +242,8 @@ def test_rls_isolation(admin_engine, client):
     """Firm A's checklists are not visible to Firm B."""
     firm_a, staff_a, file_a = _seed(admin_engine, "Firm A")
     firm_b, staff_b, _ = _seed(admin_engine, "Firm B")
-    headers_a = _auth(staff_a, firm_a)
-    headers_b = _auth(staff_b, firm_b)
+    headers_a = auth_headers(staff_a, firm_a)
+    headers_b = auth_headers(staff_b, firm_b)
 
     client.post(
         "/api/epats-checklists",
@@ -294,19 +262,8 @@ def test_rls_isolation(admin_engine, client):
 
 def test_non_staff_cannot_access(admin_engine, client):
     """Client token gets 403."""
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name="Test Firm")
-    session.add(firm)
-    session.flush()
-    client_user = User(
-        firm_id=firm.id,
-        email="client@test.com",
-        password_hash=hash_password("test123456"),
-        role="client",
-    )
-    session.add(client_user)
-    session.commit()
-    session.close()
+    firm, _ = seed_firm(admin_engine)
+    client_user = seed_client_user(admin_engine, firm.id)
 
     headers = {"Authorization": f"Bearer {create_access_token(user_id=client_user.id, firm_id=firm.id)}"}
     r = client.get("/api/epats-checklists?file_id=00000000-0000-0000-0000-000000000000", headers=headers)

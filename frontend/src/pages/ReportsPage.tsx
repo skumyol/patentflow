@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "../components/AppShell";
+import { BarChart } from "../components/BarChart";
+import { StatCard } from "../components/StatCard";
 import { apiClient } from "../lib/apiClient";
 import { fileStatusLabel } from "../lib/status";
 import type { ReportSummary } from "../types";
@@ -20,72 +22,6 @@ const DRAFT_COLORS: Record<string, string> = {
   rejected: "bg-red-500",
   failed: "bg-red-500",
 };
-
-function StatCard({
-  label,
-  value,
-  variant = "default",
-}: {
-  label: string;
-  value: number | string;
-  variant?: "default" | "danger" | "accent";
-}) {
-  const color =
-    variant === "danger"
-      ? "text-danger"
-      : variant === "accent"
-        ? "text-accent"
-        : "text-ink";
-  return (
-    <div className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${color}`}>{value}</p>
-    </div>
-  );
-}
-
-function BarChart({
-  title,
-  data,
-  colorMap,
-  labelFn,
-}: {
-  title: string;
-  data: Record<string, number>;
-  colorMap: Record<string, string>;
-  labelFn: (key: string) => string;
-}) {
-  const entries = Object.entries(data).filter(([, v]) => v > 0);
-  const max = Math.max(...entries.map(([, v]) => v), 1);
-
-  return (
-    <div className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
-      <h3 className="mb-3 text-sm font-semibold text-ink">{title}</h3>
-      {entries.length === 0 ? (
-        <p className="text-xs text-muted">Veri yok.</p>
-      ) : (
-        <div className="space-y-2">
-          {entries.map(([key, value]) => (
-            <div key={key} className="flex items-center gap-3">
-              <span className="w-28 shrink-0 truncate text-xs text-muted">
-                {labelFn(key)}
-              </span>
-              <div className="h-5 flex-1 overflow-hidden rounded-full bg-cream/30">
-                <div
-                  className={`h-full rounded-full ${colorMap[key] ?? "bg-accent"}`}
-                  style={{ width: `${(value / max) * 100}%` }}
-                />
-              </div>
-              <span className="w-8 shrink-0 text-right text-xs font-semibold text-ink">
-                {value}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function ReportsPage() {
   const [report, setReport] = useState<ReportSummary | null>(null);

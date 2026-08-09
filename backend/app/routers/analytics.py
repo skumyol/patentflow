@@ -9,7 +9,6 @@ through the RLS-scoped session.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
@@ -24,7 +23,6 @@ from app.routers.annuities import (
     _PRE_2017_CUTOFF,
     _add_months,
     _add_years,
-    _fee_for_year,
 )
 from app.schemas import (
     AnnuityExposure,
@@ -116,10 +114,21 @@ def get_portfolio_analytics(
         )
         .all()
     )
+    # Batch-load payments only for relevant patents (avoids loading all)
+    patent_ids = [p.id for p in patents if p.filing_date and p.filing_date >= _PRE_2017_CUTOFF]
     paid_annuities = {
-        (p.file_id, p.annuity_year): p
-        for p in db.query(AnnuityPayment).all()
+        (p.file_id, p.annuity_year)
+        for p in (
+            db.query(AnnuityPayment)
+            .filter(AnnuityPayment.file_id.in_(patent_ids))
+            .all()
+            if patent_ids else []
+        )
     }
+
+    # Batch-load fees for all annuity years (avoids N+1 per-year queries)
+    from app.routers.annuities import _load_fees_batch
+    fees = _load_fees_batch(db, range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1), today)
 
     next_year = today.year + 1
     year_after = today.year + 2
@@ -147,7 +156,7 @@ def get_portfolio_analytics(
             if (patent.id, year) in paid_annuities:
                 continue
 
-            fee = _fee_for_year(db, year, today)
+            fee = fees.get(year)
             if fee is None:
                 continue
 

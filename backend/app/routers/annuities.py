@@ -9,7 +9,7 @@ Payments are recorded in annuity_payments (tenant-scoped, RLS).
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -73,6 +73,35 @@ def _fee_for_year(db: Session, annuity_year: int, on_date: date) -> float | None
     return float(entry.total_amount) if entry else None
 
 
+def _load_fees_batch(
+    db: Session, years: range, on_date: date
+) -> dict[int, float]:
+    """Load fees for multiple annuity years in a single query.
+
+    Returns {annuity_year: total_amount}. Replaces the per-year
+    _fee_for_year calls that caused N+1 queries (18 years × N patents).
+    """
+    entries = (
+        db.query(FeeScheduleEntry)
+        .filter(
+            FeeScheduleEntry.annuity_year.in_(list(years)),
+            FeeScheduleEntry.effective_from <= on_date,
+        )
+        .filter(
+            (FeeScheduleEntry.effective_to.is_(None))
+            | (FeeScheduleEntry.effective_to >= on_date)
+        )
+        .order_by(FeeScheduleEntry.annuity_year, FeeScheduleEntry.effective_from.desc())
+        .all()
+    )
+    # Keep only the most recent effective_from per annuity_year
+    fees: dict[int, float] = {}
+    for entry in entries:
+        if entry.annuity_year not in fees:
+            fees[entry.annuity_year] = float(entry.total_amount)
+    return fees
+
+
 def _build_annuity_out(
     file: PatentFile,
     annuity_year: int,
@@ -117,7 +146,7 @@ def list_annuities(
     date falls within the window. Paid annuities are included so the UI
     can show payment history.
     """
-    today = date.today()
+    today = datetime.now(UTC).date()
     window_end = _add_years(today, years_ahead)
 
     files = (
@@ -130,6 +159,21 @@ def list_annuities(
         .all()
     )
 
+    # Batch-load all payments for these files (avoids N+1 per-file queries)
+    file_ids = [f.id for f in files if f.filing_date and f.filing_date >= _PRE_2017_CUTOFF]
+    all_payments = (
+        db.query(AnnuityPayment)
+        .filter(AnnuityPayment.file_id.in_(file_ids))
+        .all()
+        if file_ids else []
+    )
+    payments_by_file: dict[uuid.UUID, dict[int, AnnuityPayment]] = {}
+    for p in all_payments:
+        payments_by_file.setdefault(p.file_id, {})[p.annuity_year] = p
+
+    # Batch-load all fees for the annuity year range (avoids N+1 per-year queries)
+    fees = _load_fees_batch(db, range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1), today)
+
     results: list[AnnuityOut] = []
     for file in files:
         # Pre-2017 applications: flag by computing but the spec says
@@ -138,13 +182,7 @@ def list_annuities(
         if file.filing_date < _PRE_2017_CUTOFF:
             continue
 
-        # Find all payment records for this file (for status lookup)
-        payments = {
-            p.annuity_year: p
-            for p in db.query(AnnuityPayment)
-            .filter(AnnuityPayment.file_id == file.id)
-            .all()
-        }
+        payments = payments_by_file.get(file.id, {})
 
         for year in range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1):
             due_date = _add_years(file.filing_date, year)
@@ -154,7 +192,7 @@ def list_annuities(
             if due_date > window_end and year in payments:
                 # Paid but outside window -- include for history
                 pass
-            fee = _fee_for_year(db, year, today)
+            fee = fees.get(year)
             results.append(
                 _build_annuity_out(file, year, today, fee, payments.get(year))
             )
@@ -188,7 +226,7 @@ def list_file_annuities(
     if file.filing_date is None:
         return []
 
-    today = date.today()
+    today = datetime.now(UTC).date()
     payments = {
         p.annuity_year: p
         for p in db.query(AnnuityPayment)
@@ -196,10 +234,13 @@ def list_file_annuities(
         .all()
     }
 
+    # Batch-load fees for all annuity years (avoids 18 per-year queries)
+    fees = _load_fees_batch(db, range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1), today)
+
     results: list[AnnuityOut] = []
     if file.filing_date >= _PRE_2017_CUTOFF:
         for year in range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1):
-            fee = _fee_for_year(db, year, today)
+            fee = fees.get(year)
             results.append(
                 _build_annuity_out(file, year, today, fee, payments.get(year))
             )

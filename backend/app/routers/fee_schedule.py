@@ -8,7 +8,7 @@ tenant-scoped -- no RLS.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ def list_fee_schedule(
 ) -> list[FeeScheduleEntryOut]:
     """List the currently active fee schedule entries (effective_to IS NULL
     or effective_to >= today)."""
-    today = date.today()
+    today = datetime.now(UTC).date()
     entries = (
         db.query(FeeScheduleEntry)
         .filter(
