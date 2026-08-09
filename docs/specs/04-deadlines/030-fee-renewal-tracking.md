@@ -266,30 +266,30 @@ All with `effective_from = 2026-01-01`, `effective_to = NULL`,
 
 ## Acceptance criteria
 
-- [ ] `GET /api/annuities` returns computed annuity deadlines for the
+- [x] `GET /api/annuities` returns computed annuity deadlines for the
   firm's patents, with due dates, grace deadlines, and fee amounts from
   the active fee schedule.
-- [ ] Annuities are computed from `filing_date + N years` for years 3-20.
+- [x] Annuities are computed from `filing_date + N years` for years 3-20.
   Patents with `filing_date = NULL` return no annuities.
-- [ ] `is_overdue` is true when `due_date < today` and `status = unpaid`.
+- [x] `is_overdue` is true when `due_date < today` and `status = unpaid`.
   `is_in_grace` is true when `due_date < today <= grace_deadline` and
   `status = unpaid`.
-- [ ] `POST /api/annuities/{file_id}/{annuity_year}/pay` records a
+- [x] `POST /api/annuities/{file_id}/{annuity_year}/pay` records a
   payment, sets `status = paid`, and creates an `annuity.pay` audit
   event with the payment details in metadata.
-- [ ] `GET /api/fee-schedule` returns the active fee entries.
-- [ ] `POST /api/fee-schedule` adds a new entry and closes the previous
+- [x] `GET /api/fee-schedule` returns the active fee entries.
+- [x] `POST /api/fee-schedule` adds a new entry and closes the previous
   active entry for the same `fee_code` (sets `effective_to`).
-- [ ] The 2026 fee tariff is seeded by a data migration (annuity years
+- [x] The 2026 fee tariff is seeded by a data migration (annuity years
   3-20, tiered amounts per the table above).
-- [ ] All annuity endpoints are staff-only (JWT auth, require_staff).
-- [ ] `annuity_payments` is tenant-scoped and covered by RLS.
+- [x] All annuity endpoints are staff-only (JWT auth, require_staff).
+- [x] `annuity_payments` is tenant-scoped and covered by RLS.
   `fee_schedule_entries` is global (not tenant-scoped, no RLS).
-- [ ] The Süreler page shows an "Yıllık ücretler" section with upcoming
+- [x] The Süreler page shows an "Yıllık ücretler" section with upcoming
   annuities, fees, and overdue/grace badges.
-- [ ] The file detail page shows an annuity timeline for patents with a
+- [x] The file detail page shows an annuity timeline for patents with a
   "Ödeme kaydet" action.
-- [ ] The settings page shows the active fee schedule with an add form.
+- [x] The settings page shows the active fee schedule with an add form.
 
 ## Test plan
 

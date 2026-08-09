@@ -67,7 +67,7 @@ Exit criteria:
 ## Phase 3 — Deadline Rule Engine
 
 Duration: 4–8 weeks
-Status: **Partially implemented** — 017 (.ics export, Done), 020/021 (reminder engine + email infra, Done per ADR-0009), 022 (urgency alerts, Done), 023 (rule library + explainability + review queue, Done), 029 (configurable per-firm rules, Done). Fee/renewal tracking (spec 030, Approved) is the remaining item.
+Status: **Done** — 017 (.ics export), 020/021 (reminder engine + email infra, ADR-0009), 022 (urgency alerts), 023 (rule library + explainability + review queue), 029 (configurable per-firm rules), 030 (fee/renewal tracking).
 
 Build:
 
@@ -79,13 +79,11 @@ Build:
 - [x] Rule explainability — spec 023 (Done)
 - [x] Reminder engine — specs 020 (email infra) + 021 (reminder engine) done (ADR-0009)
 - [x] Calendar integration — spec 017 (.ics export, Done)
-- [ ] Fee/renewal tracking — **spec-ready** (rules are in Law 6769
-      Arts. 101/104/105; 2026 fee tariff published 31 Dec 2025). The
-      annuity rules are statute, not attorney judgment — what needs
-      attorney sign-off is the edge cases (EP validation conditional
-      extension, pre-2017 Decree-Law-551 applications, surcharge base
-      formula). See `docs/research/2026-08-turkish-patent-operations-research.md`
-      §1.2 and §6 for the full rule set and fee-schedule architecture.
+- [x] Fee/renewal tracking — spec 030 (Done: `fee_schedule_entries` +
+      `annuity_payments` tables, 2026 tariff seed migration, annuity
+      computation from filing_date, payment recording with audit, RLS
+      on annuity_payments; Süreler page + file detail timeline + settings
+      fee table on the frontend)
 - [x] Review queue for low-confidence deadlines — spec 023 (Done)
 - [x] In-app deadline urgency alerts — spec 022 (Done)
 
@@ -159,20 +157,79 @@ Exit criteria (pilot target, per ADR-0011):
 ## Phase 6 — Patent intelligence (research / blocked)
 
 Duration: TBD
-Status: Research only. Items here are not customer-validated as
-higher-value than the Phase 5 workflow.
+Status: Partially done — EPATS workflow helper (spec 031) and portfolio
+analytics (spec 032) are implemented. Remaining items (prior-art search,
+claim comparison, CPC/IPC suggestion) are still research/blocked on
+licensed patent corpus + vector-store decisions. Deep-dive research
+completed 2026-08-09 for all 5 items — findings below, full docs in
+`docs/research/`.
 
-- [ ] EPATS workflow helper — `docs/research/epats_helper.md` (blocked on
-      legal approval; checklist/tracking only, no automated filing).
+- [x] EPATS workflow helper — spec 031 (Done: `epats_checklists` +
+      `epats_checklist_items` tables with RLS, 6 action-type templates,
+      create/list/toggle/file/cancel endpoints with audit, FileDetailPage
+      "EPATS işlemleri" section with checklist UI + filing confirmation +
+      disclaimer that PatentFlow does not file in EPATS).
       ADR-0013 (human-initiated e-imza ETEBS entry) remains Proposed,
-      pending attorney confirmation — the legal question is unchanged.
+      pending attorney confirmation — the legal question is unchanged;
+      spec 031 is preparation/tracking only and does not depend on it.
+      **[2026-08-09 research]** `docs/research/2026-08-epats-api-research.md`:
+      no filing-side API exists; e-imza requires hardware token (Law 5070);
+      browser automation is high-risk (TÜRKPATENT ToS §11, TCK 243/244).
+      EPO offers B2B APIs (MyEPO + Online Filing 2.0) for European-phase
+      work — a separate future feature. Checklist/tracking-only remains
+      the only safe MVP path.
+
 - [ ] Prior-art search assistant — `docs/research/prior_art_search.md`
       (still needs licensed patent corpus + vector-store decision; a
       community MCP server for TÜRKPATENT search exists at
       `markapatent-mcp.fastmcp.app` but covers only Turkish filings)
+      **[2026-08-09 research]**
+      `docs/research/2026-08-prior-art-search-research.md`: EPO OPS (free,
+      REST, 80+ countries) is the strongest free data source; USPTO ODP
+      for US patents; Google BigQuery public dataset for bulk embeddings.
+      No free TÜRKPATENT API (portal is captcha-protected). PatSnap Open
+      Platform is the most accessible commercial option. For semantic
+      search: pgvector + BGE-M3 or turkish-e5-large (multilingual
+      embeddings). No pre-built Turkish patent embedding corpus exists.
+
 - [ ] Claim comparison assistant — `docs/research/claim_comparison.md`
+      **[2026-08-09 research]**
+      `docs/research/2026-08-claim-comparison-cpc-ipc-research.md` (Part I):
+      feasibility moderate. FiNE-Patents architecture (LLM decompose →
+      retrieve → entailment per element → aggregate) outperforms
+      embedding baselines. Turkish-specific challenges: Law 6769 claim
+      drafting conventions, Turkish language. Existing tools
+      (ClaimMaster, Anaqua) are Word add-ins or services without APIs.
+      Guardrails needed: source-citation enforcement, confidence
+      calibration, "not found" vs hallucination.
+
 - [ ] CPC/IPC suggestion
-- [ ] Portfolio analytics
+      **[2026-08-09 research]**
+      `docs/research/2026-08-claim-comparison-cpc-ipc-research.md` (Part II):
+      feasibility high for suggestion, moderate for high-accuracy. Hybrid
+      approach recommended: LLM suggestion (multilingual, knows CPC/IPC
+      from training) + external validation (WIPO IPCCAT for IPC, EPO CPC
+      Text Categoriser for CPC — but neither supports Turkish). TÜRKPATENT
+      uses both IPC and CPC since April 2018. Open-source models
+      (PatentBERT) are English-only, subclass-level. Turkish disclosures
+      need translation to English before external validation.
+
+- [x] Portfolio analytics — spec 032 (Done: `GET /api/analytics/portfolio`
+      read-only aggregation endpoint — matters by IP type/status, filing
+      timeline, deadline risk distribution, 3-year annuity fee exposure
+      with at-risk patents; "Analiz" page with summary cards, bar charts,
+      and fee exposure section on the frontend).
+      **[2026-08-09 research]**
+      `docs/research/2026-08-portfolio-analytics-research.md`: highest-value
+      feature for Turkish IP law firms — annuity cost forecasting (TRY
+      3,800→26,650 over years 3-20, steep escalation, currency risk), no
+      competitor is Turkey-specific. PatentFlow's moat: native
+      TÜRKPATENT/EPATS/ETEBS integration. Phase 1 MVP: composition
+      dashboard, annuity cost forecast, renewal calendar, aging analysis,
+      PDF client report. Buildable with existing data + 3 additions
+      (EPATS status sync, grant/abandonment dates, IPC/CPC field).
+      Strategic analytics (citation analysis, landscaping) explicitly
+      out of scope.
 
 > **Marksoft API finding (2026-08-09):** Marksoft now exposes a public
 > read-only Research API at `api.marksoft.com.tr` (trademark/patent/design
