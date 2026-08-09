@@ -72,10 +72,20 @@ Status: **Partially implemented** — 017 (.ics export, Done), 022 (urgency aler
 Build:
 
 - [x] Deadline rule library — spec 023 (Done)
+- [x] Configurable per-firm deadline rules — spec 029 (Done: DB-backed
+      `deadline_rule_configs` table with RLS, lazy seeding on first
+      `GET /api/deadline-rules`, CRUD endpoints with audit events,
+      extraction engine consults firm rules with pre-seed fallback)
 - [x] Rule explainability — spec 023 (Done)
 - [x] Reminder engine — specs 020 (email infra) + 021 (reminder engine) done (ADR-0009)
 - [x] Calendar integration — spec 017 (.ics export, Done)
-- [ ] Fee/renewal tracking — no spec yet (needs attorney-verified rules)
+- [ ] Fee/renewal tracking — **spec-ready** (rules are in Law 6769
+      Arts. 101/104/105; 2026 fee tariff published 31 Dec 2025). The
+      annuity rules are statute, not attorney judgment — what needs
+      attorney sign-off is the edge cases (EP validation conditional
+      extension, pre-2017 Decree-Law-551 applications, surcharge base
+      formula). See `docs/research/2026-08-turkish-patent-operations-research.md`
+      §1.2 and §6 for the full rule set and fee-schedule architecture.
 - [x] Review queue for low-confidence deadlines — spec 023 (Done)
 - [x] In-app deadline urgency alerts — spec 022 (Done)
 
@@ -154,7 +164,21 @@ higher-value than the Phase 5 workflow.
 
 - [ ] EPATS workflow helper — `docs/research/epats_helper.md` (blocked on
       legal approval; checklist/tracking only, no automated filing).
+      ADR-0013 (human-initiated e-imza ETEBS entry) remains Proposed,
+      pending attorney confirmation — the legal question is unchanged.
 - [ ] Prior-art search assistant — `docs/research/prior_art_search.md`
+      (still needs licensed patent corpus + vector-store decision; a
+      community MCP server for TÜRKPATENT search exists at
+      `markapatent-mcp.fastmcp.app` but covers only Turkish filings)
 - [ ] Claim comparison assistant — `docs/research/claim_comparison.md`
 - [ ] CPC/IPC suggestion
 - [ ] Portfolio analytics
+
+> **Marksoft API finding (2026-08-09):** Marksoft now exposes a public
+> read-only Research API at `api.marksoft.com.tr` (trademark/patent/design
+> search + detail, APIKEY required, free). This is separate from the
+> localhost Web API used by ADR-0010's connector. Neither API supports
+> write-back — matter/deadline creation in Marksoft remains blocked on
+> Marksoft cooperation. The public API could be used for TÜRKPATENT
+> register status enrichment (is this patent still valid?) without the
+> local connector. See `docs/research/marksoft_bridge.md` for details.

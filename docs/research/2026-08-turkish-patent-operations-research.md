@@ -17,6 +17,14 @@ sources, both are listed.
 
 ## 1. Turkish patent deadline rules (Phase 3 blocker)
 
+> **Status update (2026-08-09):** the annuity/renewal rules below are
+> **statute** (Law 6769 Arts. 101, 104, 105), not attorney judgment.
+> The fee/renewal tracking feature is **spec-ready** — what remains for
+> attorney sign-off is the edge cases (EP validation conditional
+> extension §1.4.1, pre-2017 Decree-Law-551 annuity start, surcharge
+> base formula §1.6), not the core annuity deadline rules or the fee
+> amounts. The 2026 fee amounts are in §1.2.1 below.
+
 Governing law: **Industrial Property Code, Law No. 6769** (in force
 10 January 2017). Applications filed before that date fall under the old
 Decree Law No. 551 and have different annuity start rules.
@@ -102,6 +110,50 @@ Source: Turklegal, "Patent Prosecution in Türkiye" (Dec 2025, updated Jun 2026)
   flow: a client abroad cannot self-serve a renewal.)
 - **No PoA required** for annuity payment.
 - **No renewal certificate** is issued by TÜRKPATENT on payment.
+
+### 1.2.1 2026 annuity fee amounts (concrete data)
+
+The 2026 fee tariff was published in the Official Gazette on 31
+December 2025 and took effect on 1 January 2026. Fees increased
+approximately 20-25% across most categories. The annuity tiers:
+
+| Annuity years | 2026 annual fee (TRY) |
+|---|---|
+| 1-3 | 270 / year |
+| 4-6 | 540 / year |
+| 7-9 | 810 / year |
+| 10-12 | 1,620 / year |
+| 13-15 | 2,160 / year |
+| 16-20 | 3,240 / year |
+
+Other 2026 patent fees for reference:
+
+| Fee | 2026 amount (TRY) |
+|---|---|
+| National patent application (e-Devlet) | 620 |
+| Search & examination | 5,180 |
+| Patent certificate issuance | 3,800 |
+| 20th year annuity (max) | 26,650 |
+
+**Grace-period surcharge:** 6 months after due date, surcharge = 25% ×
+`(annual fee − statutory charge)`. The statutory charge component is
+excluded from the surcharge base (see §1.6 correction).
+
+**Recovery fee:** 1.5× the payable annual fee, available for 2 months
+after the Bulletin publishes the lapse notice.
+
+**Implementation note:** these amounts must live in a versioned fee
+schedule table (see §6 architecture), not hardcoded. The tariff changes
+annually (and sometimes mid-year — see §6 on the 2025 mid-year
+amendment). The rule engine computes dates; the fee schedule supplies
+amounts keyed by `effective_from` / `effective_to`.
+
+Source: TÜRKPATENT 2026 tariff announcement —
+<https://www.turkpatent.gov.tr/duyurular/2026-yilinda-uygulanacak-ucret-tarifesine-iliskin-teblig-resmi-gazetede-yayimlandi>;
+Prokurio analysis of 2026 fee increases —
+<https://www.prokurio.com/turkeys-ip-fees-increase-in-2026/>;
+Aylar Patent 2026 guide (annuity tier table) —
+<https://aylarpatent.com/blog/bir-urune-patent-nasil-alinir-2026-basvurudan-belgeye-eksiksiz-rehber/>
 
 Source: Turklegal, "FAQs on Patent Renewals in Turkey" —
 <https://turklegal.com.tr/en/faqs/patents/faqs-patents-renewals-annuities-in-turkey/>
@@ -854,16 +906,28 @@ clarified the fourth; remaining work is legal sign-off, not research.
 
 ### Remaining open (legal sign-off, not research)
 
-- [ ] Turkish IP counsel validation of all deadline rules before encoding
-  in the Phase 3 rule engine — especially the EP validation conditional
-  extension (§1.4.1), annuity advance-payment treatment (§1.4.2), and the
-  exact restoration trigger (§1.4.3).
+- [ ] Turkish IP counsel validation of **edge-case** deadline rules
+  before encoding in the fee/renewal rule engine — specifically:
+  - EP validation conditional extension (§1.4.1)
+  - annuity advance-payment treatment (§1.4.2)
+  - exact restoration trigger (§1.4.3)
+  - pre-2017 Decree-Law-551 annuity start (2nd year vs 3rd year)
+  - surcharge base formula: 25% × `(total − statutory_charge)` (§1.6)
+
+  **Not blocked:** the core annuity deadline rules (start year, due
+  date formula, 6-month grace, 1.5× recovery fee) and the 2026 fee
+  amounts (§1.2.1) are statute and published tariff — these are
+  spec-ready now.
+
 - [ ] Turkish privacy counsel approval of the LLM processing-activity
   map, controller/processor roles, and cross-border safeguard before
   sending unredacted client documents to an external LLM.
 - [ ] Direct TÜRKPATENT contact on the questions-to-send list (§3.2).
-- [ ] Direct Marksoft contact on private/enterprise API availability
-  (§4.4 Stage 3).
+- [x] Direct Marksoft contact on private/enterprise API availability
+  (§4.4 Stage 3) — **partially resolved 2026-08-09:** Marksoft has a
+  public read-only Research API (`api.marksoft.com.tr`) for
+  TÜRKPATENT register search. Write-back endpoints still not exposed.
+  See `docs/research/marksoft_bridge.md` for the full finding.
 
 ## 6. Official fee schedule (resolved 2026-08-06)
 
