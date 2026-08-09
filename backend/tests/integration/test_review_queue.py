@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditEvent, Deadline, DeadlineRuleConfig, Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers
 
 pytestmark = requires_disposable_db
 
@@ -24,13 +25,6 @@ pytestmark = requires_disposable_db
 TODAY = datetime.now(UTC).date()
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed_firm(session, firm_name, email, deadlines_data):
     """One firm, one user, one file, and its deadlines.
     `deadlines_data` is a list of dicts with keys: deadline_type, due_date,
@@ -69,10 +63,6 @@ def _seed_firm(session, firm_name, email, deadlines_data):
     return firm, user, file
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 # --- Review queue ---
 
 
@@ -90,7 +80,7 @@ def test_review_queue_returns_only_needs_review(client, admin_engine):
     session.commit()
     session.close()
 
-    response = client.get("/deadlines/review", headers=_auth(user, firm))
+    response = client.get("/deadlines/review", headers=auth_headers(user, firm))
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body) == 1
@@ -135,7 +125,7 @@ def test_review_queue_scoped_to_firm(client, admin_engine):
     session.commit()
     session.close()
 
-    response = client.get("/deadlines/review", headers=_auth(user_a, firm_a))
+    response = client.get("/deadlines/review", headers=auth_headers(user_a, firm_a))
     body = response.json()
     assert len(body) == 1
     assert body[0]["deadline_type"] == "itiraz"
@@ -169,7 +159,7 @@ def test_review_queue_uses_firm_scoped_rule_description(client, admin_engine):
     session.commit()
     session.close()
 
-    response = client.get("/deadlines/review", headers=_auth(user, firm))
+    response = client.get("/deadlines/review", headers=auth_headers(user, firm))
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body) == 1
@@ -193,13 +183,13 @@ def test_approve_moves_needs_review_to_pending(client, admin_engine):
     session.close()
 
     # Get the deadline ID from the review queue.
-    review = client.get("/deadlines/review", headers=_auth(user, firm)).json()
+    review = client.get("/deadlines/review", headers=auth_headers(user, firm)).json()
     deadline_id = review[0]["id"]
 
     response = client.post(
         f"/deadlines/{deadline_id}/approve",
         json={},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "pending"
@@ -221,7 +211,7 @@ def test_approve_with_date_override_saves_previous(client, admin_engine):
     session.commit()
     session.close()
 
-    review = client.get("/deadlines/review", headers=_auth(user, firm)).json()
+    review = client.get("/deadlines/review", headers=auth_headers(user, firm)).json()
     deadline_id = review[0]["id"]
     original_date = review[0]["due_date"]
     new_date = (TODAY + timedelta(days=60)).isoformat()
@@ -229,7 +219,7 @@ def test_approve_with_date_override_saves_previous(client, admin_engine):
     response = client.post(
         f"/deadlines/{deadline_id}/approve",
         json={"due_date": new_date},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 200
     assert response.json()["due_date"] == new_date
@@ -254,13 +244,13 @@ def test_approve_rejects_non_review_deadline(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     deadline_id = body[0]["id"]
 
     response = client.post(
         f"/deadlines/{deadline_id}/approve",
         json={},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 409
 
@@ -278,13 +268,13 @@ def test_override_requires_reason_for_rule_derived(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     deadline_id = body[0]["id"]
 
     response = client.patch(
         f"/deadlines/{deadline_id}",
         json={"due_date": (TODAY + timedelta(days=60)).isoformat()},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 422
 
@@ -299,7 +289,7 @@ def test_override_with_reason_saves_previous_and_audits(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     deadline_id = body[0]["id"]
     original_date = body[0]["due_date"]
     new_date = (TODAY + timedelta(days=60)).isoformat()
@@ -307,7 +297,7 @@ def test_override_with_reason_saves_previous_and_audits(client, admin_engine):
     response = client.patch(
         f"/deadlines/{deadline_id}",
         json={"due_date": new_date, "reason": "Müvekkil ek süre talebi"},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 200
     assert response.json()["due_date"] == new_date
@@ -331,13 +321,13 @@ def test_manual_deadline_override_does_not_require_reason(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     deadline_id = body[0]["id"]
 
     response = client.patch(
         f"/deadlines/{deadline_id}",
         json={"due_date": (TODAY + timedelta(days=20)).isoformat()},
-        headers=_auth(user, firm),
+        headers=auth_headers(user, firm),
     )
     assert response.status_code == 200
     # Audit action should be deadline.update, not deadline.override.

@@ -16,6 +16,7 @@ from app.core.database import get_db
 from app.models import AIDraft, PatentFile
 from app.schemas import DraftCreate, DraftOut, DraftUpdate
 from app.security import CurrentUser, require_staff
+from app.tasks import generate_ai_draft
 
 router = APIRouter(tags=["drafts"])
 
@@ -71,8 +72,6 @@ def create_draft(
     # so deferring the bare name enqueued a job the worker could not import --
     # it failed with TaskNotFound and the draft sat on "pending" forever.
     # Going through the object means the name can never drift again.
-    from app.tasks import generate_ai_draft
-
     generate_ai_draft.configure(
         queue="ai_draft",
         lock="draft_" + str(draft.id),

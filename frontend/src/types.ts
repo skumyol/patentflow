@@ -319,3 +319,83 @@ export interface PortfolioAnalytics {
   deadline_risk: DeadlineRiskDistribution;
   annuity_exposure: AnnuityExposure;
 }
+
+/** Prior-art search types (spec 033). */
+
+/** A prior-art search result, from `GET /api/prior-art/searches/{id}`. */
+export interface PriorArtResult {
+  id: string;
+  similarity_score: number;
+  title: string;
+  abstract: string | null;
+  applicants: string[];
+  inventors: string[];
+  ipc_classes: string[];
+  cpc_classes: string[];
+  filing_date: string | null;
+  publication_date: string | null;
+  priority_date: string | null;
+  family_id: string | null;
+  url: string;
+  rank: number;
+  reviewed: boolean;
+  relevant: boolean | null;
+  notes: string | null;
+}
+
+/** A prior-art search record, from `GET /api/prior-art/searches/{id}`. */
+export interface PriorArtSearch {
+  id: string;
+  file_id: string | null;
+  query_text: string;
+  extracted_keywords: string[];
+  extracted_classes: string[];
+  status: "pending" | "completed" | "failed";
+  result_count: number;
+  novelty_risk: "low" | "moderate" | "high" | null;
+  risk_summary: string | null;
+  error_message: string | null;
+  created_at: string;
+  completed_at: string | null;
+  results: PriorArtResult[];
+}
+
+/** Summary for list view, from `GET /api/prior-art/searches`. */
+export interface PriorArtSearchSummary {
+  id: string;
+  file_id: string | null;
+  query_text: string;
+  status: "pending" | "completed" | "failed";
+  result_count: number;
+  novelty_risk: "low" | "moderate" | "high" | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+/** Corpus stats from `GET /api/prior-art/corpus-stats`. */
+export interface CorpusStats {
+  total_patents: number;
+  embedded_count: number;
+  last_sync_at: string | null;
+}
+
+/** Classification suggestion (spec 034). */
+export interface ClassificationSuggestion {
+  id: string;
+  scheme: "ipc" | "cpc";
+  code: string;
+  code_title: string | null;
+  reasoning: string | null;
+  confidence: "high" | "medium" | "low";
+  status: "pending" | "accepted" | "rejected";
+  model_used: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+}
+
+/** Accepted classification codes on a file (spec 034). */
+export interface FileClassification {
+  ipc_classes: string[];
+  cpc_classes: string[];
+}

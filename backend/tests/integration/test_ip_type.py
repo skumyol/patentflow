@@ -5,69 +5,21 @@ ip_type, CSV import with ip_type, and ETEBS _find_or_create_file mapping.
 """
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.settings import settings
-from app.models import Firm, PatentFile, User
-from app.security import create_access_token, hash_password
+from app.models import Firm, PatentFile
 from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-@pytest.fixture
-def admin_engine():
-    engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    def wipe():
-        with admin_engine.begin() as conn:
-            # Disable FK checks during the wipe — the app's connection pool
-            # can commit an audit_event between DELETE FROM audit_events and
-            # DELETE FROM users, causing a ForeignKeyViolation. With
-            # session_replication_role='replica', FK triggers are skipped.
-            conn.execute(text("SET session_replication_role = 'replica'"))
-            for table in (
-                "audit_events", "emails", "user_feedback", "ai_drafts",
-                "deadlines", "documents", "patent_files", "users", "firms",
-            ):
-                conn.execute(text(f"DELETE FROM {table}"))
-            conn.execute(text("SET session_replication_role = 'origin'"))
-
-    wipe()
-    yield
-    wipe()
-
-
-def _seed(admin_engine):
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name="Test Firm")
-    session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id, email="staff@test.com", password_hash=hash_password("test123456")
-    )
-    session.add(staff)
-    session.commit()
-    session.close()
-    return firm, staff
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 def test_create_file_with_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     resp = client.post(
         "/files",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         json={"application_no": "2024/0001", "title": "Test", "ip_type": "trademark"},
     )
     assert resp.status_code == 201
@@ -75,10 +27,10 @@ def test_create_file_with_ip_type(client, admin_engine):
 
 
 def test_create_file_without_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     resp = client.post(
         "/files",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         json={"application_no": "2024/0002", "title": "Test"},
     )
     assert resp.status_code == 201
@@ -86,42 +38,42 @@ def test_create_file_without_ip_type(client, admin_engine):
 
 
 def test_filter_by_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     # Create two files with different ip_types
-    client.post("/files", headers=_auth(staff, firm),
+    client.post("/files", headers=auth_headers(staff, firm),
                 json={"application_no": "2024/T1", "title": "T1", "ip_type": "trademark"})
-    client.post("/files", headers=_auth(staff, firm),
+    client.post("/files", headers=auth_headers(staff, firm),
                 json={"application_no": "2024/P1", "title": "P1", "ip_type": "patent"})
 
     # Filter for trademarks only
-    resp = client.get("/files?ip_type=trademark", headers=_auth(staff, firm))
+    resp = client.get("/files?ip_type=trademark", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     files = resp.json()
     assert len(files) == 1
     assert files[0]["ip_type"] == "trademark"
 
     # Filter for patents only
-    resp = client.get("/files?ip_type=patent", headers=_auth(staff, firm))
+    resp = client.get("/files?ip_type=patent", headers=auth_headers(staff, firm))
     assert len(resp.json()) == 1
     assert resp.json()[0]["ip_type"] == "patent"
 
     # No filter → both
-    resp = client.get("/files", headers=_auth(staff, firm))
+    resp = client.get("/files", headers=auth_headers(staff, firm))
     assert len(resp.json()) == 2
 
 
 def test_update_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     create = client.post(
         "/files",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         json={"application_no": "2024/0003", "title": "Test"},
     )
     file_id = create.json()["id"]
 
     resp = client.patch(
         f"/files/{file_id}",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         json={"ip_type": "design"},
     )
     assert resp.status_code == 200
@@ -129,21 +81,21 @@ def test_update_ip_type(client, admin_engine):
 
 
 def test_file_detail_includes_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     create = client.post(
         "/files",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         json={"application_no": "2024/0004", "title": "Test", "ip_type": "design"},
     )
     file_id = create.json()["id"]
 
-    resp = client.get(f"/files/{file_id}", headers=_auth(staff, firm))
+    resp = client.get(f"/files/{file_id}", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     assert resp.json()["ip_type"] == "design"
 
 
 def test_csv_import_with_ip_type(client, admin_engine):
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     csv_content = (
         b"application_no,title,ip_type\n"
         b"2024/C1,Foo,trademark\n"
@@ -152,7 +104,7 @@ def test_csv_import_with_ip_type(client, admin_engine):
     # Preview
     resp = client.post(
         "/files/import",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         files={"file": ("test.csv", csv_content, "text/csv")},
     )
     assert resp.status_code == 200
@@ -163,7 +115,7 @@ def test_csv_import_with_ip_type(client, admin_engine):
     # Confirm
     resp = client.post(
         "/files/import/confirm",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         files={"file": ("test.csv", csv_content, "text/csv")},
         data={"session_token": preview["session_token"]},
     )
@@ -172,18 +124,18 @@ def test_csv_import_with_ip_type(client, admin_engine):
     assert result["created"] == 2
 
     # Verify the files were created with ip_type
-    resp = client.get("/files?ip_type=trademark", headers=_auth(staff, firm))
+    resp = client.get("/files?ip_type=trademark", headers=auth_headers(staff, firm))
     assert len(resp.json()) == 1
 
 
 def test_csv_import_without_ip_type(client, admin_engine):
     """CSV without ip_type column imports fine, ip_type stays null."""
-    firm, staff = _seed(admin_engine)
+    firm, staff = seed_firm(admin_engine)
     csv_content = b"application_no,title\n2024/C3,Foo\n"
 
     resp = client.post(
         "/files/import",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         files={"file": ("test.csv", csv_content, "text/csv")},
     )
     assert resp.status_code == 200
@@ -192,14 +144,14 @@ def test_csv_import_without_ip_type(client, admin_engine):
     # Confirm
     resp = client.post(
         "/files/import/confirm",
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
         files={"file": ("test.csv", csv_content, "text/csv")},
         data={"session_token": resp.json()["session_token"]},
     )
     assert resp.status_code == 201
 
     # Verify ip_type is null
-    resp = client.get("/files", headers=_auth(staff, firm))
+    resp = client.get("/files", headers=auth_headers(staff, firm))
     files = resp.json()
     assert len(files) == 1
     assert files[0]["ip_type"] is None

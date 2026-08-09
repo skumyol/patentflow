@@ -9,39 +9,25 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.models import PatentFile, User
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed(admin_engine):
+    firm_a, staff_a = seed_firm(admin_engine, firm_name="Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, firm_name="Firm B")
     session = Session(admin_engine, expire_on_commit=False)
-    firm_a = Firm(name="Firm A")
-    firm_b = Firm(name="Firm B")
-    session.add_all([firm_a, firm_b])
-    session.flush()
-    staff_a = User(firm_id=firm_a.id, email="staff@a.com", password_hash=hash_password("test123456"))
     client_a = User(
         firm_id=firm_a.id, email="client@a.com", password_hash=hash_password("test123456"), role=CLIENT_ROLE
     )
-    staff_b = User(firm_id=firm_b.id, email="staff@b.com", password_hash=hash_password("test123456"))
-    session.add_all([staff_a, client_a, staff_b])
+    session.add(client_a)
     session.commit()
     session.close()
     return firm_a, staff_a, client_a, firm_b, staff_b
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
 
 
 def _csv_bytes(text: str) -> bytes:
@@ -65,7 +51,7 @@ def _audit_count(admin_engine):
 
 def test_happy_path_creates_files(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     csv_data = "application_no,title,filing_date,applicant\n2024/0001,A,2026-01-15,V\n2024/0002,B,2026-02-20,W\n"
 
     preview = client.post(
@@ -91,7 +77,7 @@ def test_happy_path_creates_files(client, admin_engine):
 
 def test_duplicate_against_existing_flagged_and_skipped(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     # Seed an existing file.
     session = Session(admin_engine, expire_on_commit=False)
     session.add(PatentFile(firm_id=firm_a.id, application_no="2024/0001", title="exists"))
@@ -121,7 +107,7 @@ def test_duplicate_against_existing_flagged_and_skipped(client, admin_engine):
 
 def test_missing_application_no_column(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     preview = client.post(
         "/files/import",
         headers=headers,
@@ -134,7 +120,7 @@ def test_missing_application_no_column(client, admin_engine):
 
 def test_invalid_rows_skipped_valid_rows_created(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     csv_data = "application_no,filing_date\n2024/0001,12/03/2026\n2024/0002,2026-02-20\n"
     preview = client.post(
         "/files/import",
@@ -158,7 +144,7 @@ def test_confirm_rejects_edited_file(client, admin_engine):
     """A file changed between preview and confirm must not import -- the hash
     in the token no longer matches."""
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     original = "application_no,title\n2024/0001,A\n"
     edited = "application_no,title\n2024/0001,CHANGED\n2024/0002,B\n"
     preview = client.post(
@@ -179,7 +165,7 @@ def test_confirm_rejects_edited_file(client, admin_engine):
 
 def test_expired_token_rejected(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     csv_data = "application_no,title\n2024/0001,A\n"
     resp = client.post(
         "/files/import/confirm",
@@ -195,7 +181,7 @@ def test_race_between_preview_and_confirm(client, admin_engine):
     """A file created between preview and confirm with a conflicting number is
     skipped at confirm (re-checked), so `created` reflects only real inserts."""
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     csv_data = "application_no,title\n2024/0001,A\n2024/0002,B\n"
     preview = client.post(
         "/files/import",
@@ -220,7 +206,7 @@ def test_race_between_preview_and_confirm(client, admin_engine):
 
 def test_client_forbidden(client, admin_engine):
     firm_a, _, client_a, _, _ = _seed(admin_engine)
-    headers = _auth(client_a, firm_a)
+    headers = auth_headers(client_a, firm_a)
     csv_data = "application_no,title\n2024/0001,A\n"
     resp = client.post(
         "/files/import",
@@ -243,7 +229,7 @@ def test_cross_firm_duplicate_not_flagged(client, admin_engine):
     csv_data = "application_no,title\n2024/0001,a\n"
     preview = client.post(
         "/files/import",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         files={"file": ("matters.csv", _csv_bytes(csv_data), "text/csv")},
     ).json()
     assert preview["duplicates"] == 0
@@ -251,7 +237,7 @@ def test_cross_firm_duplicate_not_flagged(client, admin_engine):
 
     result = client.post(
         "/files/import/confirm",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         files={"file": ("matters.csv", _csv_bytes(csv_data), "text/csv")},
         data={"session_token": preview["session_token"]},
     ).json()
@@ -261,7 +247,7 @@ def test_cross_firm_duplicate_not_flagged(client, admin_engine):
 
 def test_import_emits_audit_events(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     csv_data = "application_no,title\n2024/0001,A\n2024/0002,B\n"
     preview = client.post(
         "/files/import",
@@ -280,7 +266,7 @@ def test_import_emits_audit_events(client, admin_engine):
 
 def test_oversize_csv_returns_413(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     # Build a CSV just over the 2 MB limit.
     big = (
         "application_no,title\n"
@@ -296,7 +282,7 @@ def test_oversize_csv_returns_413(client, admin_engine):
 
 def test_wrong_content_type_returns_415(client, admin_engine):
     firm_a, staff_a, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     resp = client.post(
         "/files/import",
         headers=headers,

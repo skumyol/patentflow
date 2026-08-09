@@ -4,6 +4,7 @@ import { type ChangeEvent, type SubmitEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AppShell } from "../components/AppShell";
 import { StatCard } from "../components/StatCard";
+import { VirtualList } from "../components/VirtualList";
 import { apiClient } from "../lib/apiClient";
 import { fileStatusLabel, formatDate, ipTypeLabel } from "../lib/status";
 import type { DeadlineUrgency, FileRecord, ImportPreview } from "../types";
@@ -467,32 +468,36 @@ export function DashboardPage() {
             </p>
           ) : (
             <ul>
-              {files.map((file) => (
-                <li
-                  key={file.id}
-                  className="flex items-center justify-between border-b border-line px-4 py-2.5 last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-ink">
-                      {file.title ?? "İsimsiz dosya"}
-                    </p>
-                    <p className="truncate text-sm text-muted">
-                      {file.application_no} · {fileStatusLabel(file.status)}
-                      {ipTypeLabel(file.ip_type) && (
-                        <span className="ml-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
-                          {ipTypeLabel(file.ip_type)}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/files/${file.id}`}
-                    className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+              <VirtualList
+                items={files}
+                estimateSize={56}
+                renderItem={(file) => (
+                  <li
+                    key={file.id}
+                    className="flex items-center justify-between border-b border-line px-4 py-2.5 last:border-b-0"
                   >
-                    Aç / Belge yükle
-                  </Link>
-                </li>
-              ))}
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-ink">
+                        {file.title ?? "İsimsiz dosya"}
+                      </p>
+                      <p className="truncate text-sm text-muted">
+                        {file.application_no} · {fileStatusLabel(file.status)}
+                        {ipTypeLabel(file.ip_type) && (
+                          <span className="ml-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
+                            {ipTypeLabel(file.ip_type)}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <Link
+                      to={`/files/${file.id}`}
+                      className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+                    >
+                      Aç / Belge yükle
+                    </Link>
+                  </li>
+                )}
+              />
             </ul>
           )}
         </section>

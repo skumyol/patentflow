@@ -11,39 +11,20 @@ from sqlalchemy.orm import Session
 
 from app.models import Firm, MarksoftMatter, User
 from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
-
-
 def _seed(admin_engine, marksoft_api_key=None):
+    firm, staff = seed_firm(admin_engine)
     session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name="Test Firm")
     firm.marksoft_api_key = marksoft_api_key
     session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id,
-        email="staff@test.com",
-        password_hash=hash_password("test123456"),
-    )
-    session.add(staff)
     session.commit()
     session.close()
     return firm, staff
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
 
 
 # --- POST /api/marksoft/sync ---
@@ -197,7 +178,7 @@ class TestSyncEndpoint:
 class TestKeyManagement:
     def test_issue_api_key(self, client, admin_engine):
         firm, staff = _seed(admin_engine)
-        resp = client.post("/api/marksoft/key", headers=_auth(staff, firm))
+        resp = client.post("/api/marksoft/key", headers=auth_headers(staff, firm))
         assert resp.status_code == 200
         api_key = resp.json()["api_key"]
         assert len(api_key) > 20
@@ -209,7 +190,7 @@ class TestKeyManagement:
 
     def test_revoke_api_key(self, client, admin_engine):
         firm, staff = _seed(admin_engine, marksoft_api_key="test-key")
-        resp = client.delete("/api/marksoft/key", headers=_auth(staff, firm))
+        resp = client.delete("/api/marksoft/key", headers=auth_headers(staff, firm))
         assert resp.status_code == 204
 
         session = Session(admin_engine)
@@ -253,7 +234,7 @@ class TestListMatters:
         session.commit()
         session.close()
 
-        resp = client.get("/api/marksoft/matters", headers=_auth(staff, firm))
+        resp = client.get("/api/marksoft/matters", headers=auth_headers(staff, firm))
         assert resp.status_code == 200
         rows = resp.json()
         assert len(rows) == 2

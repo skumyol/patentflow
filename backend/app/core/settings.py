@@ -117,6 +117,17 @@ class Settings(BaseSettings):
     # Comma-separated. Default: "7,1" (7-day and 1-day get SMS; 30/14 email-only).
     sms_reminder_levels: str = "7,1"
 
+    # Prior-art search (spec 033 / ADR-0017 + ADR-0018).
+    # BigQuery: path to GCP service account JSON key. When unset, corpus
+    # sync is disabled. Loaded from .env since google-cloud-bigquery reads
+    # GOOGLE_APPLICATION_CREDENTIALS from os.environ, which pydantic-settings
+    # does not populate.
+    google_application_credentials: str | None = None
+    bigquery_dataset: str = "patents-public-data.patents.publications"
+    bigquery_corpus_country: str = "TR"
+    # Embedding model via OpenRouter (ADR-0018). Uses the same API key.
+    openrouter_embedding_model: str = "baai/bge-m3"
+
     @model_validator(mode="after")
     def _reject_dev_defaults_in_production(self) -> "Settings":
         """Refuse to boot a production deployment on values that are only

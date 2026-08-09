@@ -26,6 +26,10 @@ TABLES_IN_DELETE_ORDER = (
     "annuity_payments",  # references firms/patent_files (spec 030)
     "epats_checklist_items",  # references firms/epats_checklists (spec 031)
     "epats_checklists",  # references firms/patent_files (spec 031)
+    "prior_art_results",  # references firms/prior_art_searches (spec 033)
+    "prior_art_searches",  # references firms/patent_files (spec 033)
+    "classification_suggestions",  # references firms/patent_files (spec 034)
+    "patent_corpus",  # global, no FKs (spec 033)
     "fee_schedule_entries",  # global, no FKs (spec 030)
     "user_feedback",
     "ai_drafts",

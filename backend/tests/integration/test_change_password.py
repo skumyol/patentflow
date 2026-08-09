@@ -12,8 +12,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models import Firm, User
-from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers
 
 pytestmark = requires_disposable_db
 
@@ -21,13 +22,6 @@ ORIGINAL_PASSWORD = "test123456"
 NEW_PASSWORD = "newpass7890"
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 @pytest.fixture
 def world(admin_engine):
     """One firm, a staff user and a client user, both with the same password."""
@@ -56,12 +50,6 @@ def world(admin_engine):
     return {"firm": firm, "staff": staff, "client": client}
 
 
-def _auth(user, firm):
-    return {
-        "Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"
-    }
-
-
 def _login(client, email, password):
     return client.post(
         "/auth/login", json={"email": email, "password": password}
@@ -81,7 +69,7 @@ class TestChangePasswordHappyPath:
     def test_staff_can_change_their_own_password(self, client, admin_engine, world):
         response = client.post(
             "/auth/change-password",
-            headers=_auth(world["staff"], world["firm"]),
+            headers=auth_headers(world["staff"], world["firm"]),
             json={"current_password": ORIGINAL_PASSWORD, "new_password": NEW_PASSWORD},
         )
         assert response.status_code == 204
@@ -99,7 +87,7 @@ class TestChangePasswordHappyPath:
         rotates)."""
         response = client.post(
             "/auth/change-password",
-            headers=_auth(world["client"], world["firm"]),
+            headers=auth_headers(world["client"], world["firm"]),
             json={"current_password": ORIGINAL_PASSWORD, "new_password": NEW_PASSWORD},
         )
         assert response.status_code == 204
@@ -111,7 +99,7 @@ class TestChangePasswordHappyPath:
         """Changing one user's password does not touch anyone else's."""
         client.post(
             "/auth/change-password",
-            headers=_auth(world["staff"], world["firm"]),
+            headers=auth_headers(world["staff"], world["firm"]),
             json={"current_password": ORIGINAL_PASSWORD, "new_password": NEW_PASSWORD},
         )
         # The client's password is still the original.
@@ -126,7 +114,7 @@ class TestChangePasswordFailures:
 
         response = client.post(
             "/auth/change-password",
-            headers=_auth(world["staff"], world["firm"]),
+            headers=auth_headers(world["staff"], world["firm"]),
             json={"current_password": "completely wrong", "new_password": NEW_PASSWORD},
         )
         assert response.status_code == 401
@@ -144,7 +132,7 @@ class TestChangePasswordFailures:
 
         response = client.post(
             "/auth/change-password",
-            headers=_auth(world["staff"], world["firm"]),
+            headers=auth_headers(world["staff"], world["firm"]),
             json={
                 "current_password": ORIGINAL_PASSWORD,
                 "new_password": ORIGINAL_PASSWORD,

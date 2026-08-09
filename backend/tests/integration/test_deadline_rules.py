@@ -13,42 +13,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import engine as rls_engine
 from app.extraction import ExtractedData, create_deadline_from_extraction
-from app.models import AuditEvent, Deadline, DeadlineRuleConfig, Firm, PatentFile, User
-from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.models import AuditEvent, Deadline, DeadlineRuleConfig, PatentFile
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_client_user, seed_firm
 
 pytestmark = requires_disposable_db
 
 _SET_FIRM_ID = text("SELECT set_config('app.firm_id', :fid, true)")
-
-
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
-
-
-def _seed(admin_engine, firm_name="Test Firm"):
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name=firm_name)
-    session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id,
-        email=f"staff@{firm_name.lower().replace(' ', '')}.com",
-        password_hash=hash_password("test123456"),
-    )
-    session.add(staff)
-    session.commit()
-    session.close()
-    return firm, staff
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
 
 
 def _firm_session(firm_id):
@@ -62,8 +33,8 @@ def _firm_session(firm_id):
 
 def test_list_seeds_defaults(admin_engine, client):
     """GET /api/deadline-rules seeds 5 defaults on first access."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     r = client.get(
         "/api/deadline-rules",
@@ -81,8 +52,8 @@ def test_list_seeds_defaults(admin_engine, client):
 
 def test_list_idempotent_seeding(admin_engine, client):
     """Second call to GET does not seed duplicates."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     r1 = client.get("/api/deadline-rules", headers=headers)
     r2 = client.get("/api/deadline-rules", headers=headers)
@@ -92,8 +63,8 @@ def test_list_idempotent_seeding(admin_engine, client):
 
 def test_create_rule(admin_engine, client):
     """POST creates a new rule."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/deadline-rules",
@@ -115,8 +86,8 @@ def test_create_rule(admin_engine, client):
 
 def test_create_duplicate_rule_id_409(admin_engine, client):
     """POST with an existing rule_id returns 409."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # Seed defaults first
     client.get("/api/deadline-rules", headers=headers)
@@ -137,8 +108,8 @@ def test_create_duplicate_rule_id_409(admin_engine, client):
 
 def test_create_invalid_basis_422(admin_engine, client):
     """POST with invalid basis returns 422."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     r = client.post(
         "/api/deadline-rules",
@@ -156,8 +127,8 @@ def test_create_invalid_basis_422(admin_engine, client):
 
 def test_update_rule(admin_engine, client):
     """PATCH updates fields."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # Seed defaults
     r = client.get("/api/deadline-rules", headers=headers)
@@ -175,8 +146,8 @@ def test_update_rule(admin_engine, client):
 
 def test_delete_soft_deletes(admin_engine, client):
     """DELETE sets is_active=false (soft delete)."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     r = client.get("/api/deadline-rules", headers=headers)
     rule_id = r.json()[0]["id"]
@@ -191,10 +162,10 @@ def test_delete_soft_deletes(admin_engine, client):
 
 def test_rls_isolation(admin_engine, client):
     """Firm A's rules are not visible to Firm B."""
-    firm_a, staff_a = _seed(admin_engine, "Firm A")
-    firm_b, staff_b = _seed(admin_engine, "Firm B")
-    token_a = _auth(staff_a, firm_a)
-    token_b = _auth(staff_b, firm_b)
+    firm_a, staff_a = seed_firm(admin_engine, "Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, "Firm B")
+    token_a = auth_headers(staff_a, firm_a)
+    token_b = auth_headers(staff_b, firm_b)
 
     # Firm A seeds and creates a custom rule
     client.get("/api/deadline-rules", headers=token_a)
@@ -220,26 +191,10 @@ def test_rls_isolation(admin_engine, client):
 
 def test_non_staff_cannot_access(admin_engine, client):
     """Client users cannot access deadline rules."""
-    session = Session(admin_engine, expire_on_commit=False)
-    firm = Firm(name="Client Test Firm")
-    session.add(firm)
-    session.flush()
-    staff = User(
-        firm_id=firm.id,
-        email="staff@clienttestfirm.com",
-        password_hash=hash_password("test123456"),
-    )
-    client_user = User(
-        firm_id=firm.id,
-        email="client@clienttestfirm.com",
-        password_hash=hash_password("test123456"),
-        role="client",
-    )
-    session.add_all([staff, client_user])
-    session.commit()
-    session.close()
+    firm, staff = seed_firm(admin_engine, "Client Test Firm")
+    client_user = seed_client_user(admin_engine, firm.id, email="client@clienttestfirm.com")
 
-    token = _auth(client_user, firm)
+    token = auth_headers(client_user, firm)
     r = client.get(
         "/api/deadline-rules",
         headers=token,
@@ -253,8 +208,8 @@ def test_non_staff_cannot_access(admin_engine, client):
 def test_extraction_uses_db_backed_rule(admin_engine, client):
     """A firm-created rule is immediately used by the extraction engine
     (AC #5, #6)."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # Create a custom rule via the API (seeds defaults first is not needed;
     # POST works on an empty table).
@@ -304,8 +259,8 @@ def test_extraction_uses_db_backed_rule(admin_engine, client):
 def test_extraction_skips_inactive_rule(admin_engine, client):
     """A soft-deleted (inactive) rule is not matched by extraction (AC #7).
     The firm has rows, so the pre-seed fallback does NOT apply."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # Seed defaults, then soft-delete the 'cevap' rule.
     r = client.get("/api/deadline-rules", headers=headers)
@@ -339,11 +294,11 @@ def test_extraction_skips_inactive_rule(admin_engine, client):
         db.close()
 
 
-def test_extraction_falls_back_to_hardcoded_pre_seed(admin_engine):
+def test_extraction_falls_back_to_hardcoded_preseed_firm(admin_engine):
     """Before the firm ever opens the rules UI (zero rows), extraction
     falls back to the hardcoded RULES list so rule-derived deadlines are
     not silently dropped."""
-    firm, _staff = _seed(admin_engine)
+    firm, _staff = seed_firm(admin_engine)
 
     session = Session(admin_engine, expire_on_commit=False)
     file = PatentFile(
@@ -378,8 +333,8 @@ def test_extraction_falls_back_to_hardcoded_pre_seed(admin_engine):
 
 def test_audit_events_on_crud(admin_engine, client):
     """create/update/delete each record an audit event (AC #3, #4)."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # create
     r = client.post(
@@ -424,10 +379,10 @@ def test_audit_events_on_crud(admin_engine, client):
 
 def test_cross_firm_patch_404(admin_engine, client):
     """PATCHing firm A's rule with firm B's token returns 404 (RLS)."""
-    firm_a, staff_a = _seed(admin_engine, "Firm A")
-    firm_b, staff_b = _seed(admin_engine, "Firm B")
-    token_a = _auth(staff_a, firm_a)
-    token_b = _auth(staff_b, firm_b)
+    firm_a, staff_a = seed_firm(admin_engine, "Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, "Firm B")
+    token_a = auth_headers(staff_a, firm_a)
+    token_b = auth_headers(staff_b, firm_b)
 
     r = client.get("/api/deadline-rules", headers=token_a)
     rule_id = r.json()[0]["id"]
@@ -442,10 +397,10 @@ def test_cross_firm_patch_404(admin_engine, client):
 
 def test_cross_firm_delete_404(admin_engine, client):
     """DELETEing firm A's rule with firm B's token returns 404 (RLS)."""
-    firm_a, staff_a = _seed(admin_engine, "Firm A")
-    firm_b, staff_b = _seed(admin_engine, "Firm B")
-    token_a = _auth(staff_a, firm_a)
-    token_b = _auth(staff_b, firm_b)
+    firm_a, staff_a = seed_firm(admin_engine, "Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, "Firm B")
+    token_a = auth_headers(staff_a, firm_a)
+    token_b = auth_headers(staff_b, firm_b)
 
     r = client.get("/api/deadline-rules", headers=token_a)
     rule_id = r.json()[0]["id"]
@@ -459,8 +414,8 @@ def test_cross_firm_delete_404(admin_engine, client):
 
 def test_updated_at_advances_on_patch(admin_engine, client):
     """PATCH advances updated_at (the model uses onupdate=func.now())."""
-    firm, staff = _seed(admin_engine)
-    headers = _auth(staff, firm)
+    firm, staff = seed_firm(admin_engine)
+    headers = auth_headers(staff, firm)
 
     # Seed defaults.
     r = client.get("/api/deadline-rules", headers=headers)

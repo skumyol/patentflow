@@ -30,6 +30,7 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-cream px-4">
       <form
         onSubmit={handleSubmit}
+        aria-label="Giriş formu"
         className="w-full max-w-sm rounded-[28px] border border-line bg-card p-8 shadow-sm"
       >
         <div className="mb-6 flex items-center gap-2">

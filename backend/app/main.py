@@ -21,6 +21,7 @@ from app.routers.audit import router as audit_router
 from app.routers.analytics import router as analytics_router
 from app.routers.annuities import router as annuities_router
 from app.routers.auth import router as auth_router
+from app.routers.classification import router as classification_router
 from app.routers.deadline_rules import router as deadline_rules_router
 from app.routers.deadlines import router as deadlines_router
 from app.routers.drafts import router as drafts_router
@@ -31,6 +32,7 @@ from app.routers.files import router as files_router
 from app.routers.import_ import router as import_router
 from app.routers.marksoft import router as marksoft_router
 from app.routers.portal import router as portal_router
+from app.routers.prior_art import router as prior_art_router
 from app.routers.reports import router as reports_router
 from app.routers.settings import router as settings_router
 from app.tasks import procrastinate_app
@@ -69,6 +71,8 @@ app.include_router(annuities_router)
 app.include_router(fee_schedule_router)
 app.include_router(epats_checklists_router)
 app.include_router(analytics_router)
+app.include_router(prior_art_router)
+app.include_router(classification_router)
 
 
 @app.get("/health")

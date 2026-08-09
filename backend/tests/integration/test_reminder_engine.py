@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import AuditEvent, Deadline, Email, Firm, PatentFile, SmsMessage, User
 from app.security import hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -44,11 +44,6 @@ def _mock_procrastinate_defer(monkeypatch):
     monkeypatch.setattr(send_sms_task, "defer", lambda *a, **kw: None)
 
 
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed_firm_with_deadline(session, firm_name, deadlines_data):
     """One firm, one staff user, one file, and its deadlines.
     deadlines_data: list of (deadline_type, due_date, status)."""

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { AppShell } from "../components/AppShell";
 import { StatusTag } from "../components/StatusTag";
+import { VirtualList } from "../components/VirtualList";
 import { apiBaseUrl, apiClient, getToken } from "../lib/apiClient";
 import {
   DEADLINE_GROUP_LABELS,
@@ -134,6 +135,7 @@ export function DeadlinesPage() {
             {getToken() && (
               <a
                 href={`${apiBaseUrl()}/deadlines.ics?token=${getToken()}`}
+                aria-label="Süreleri takvime aktar (.ics)"
                 className="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
               >
                 Takvime Aktar
@@ -179,105 +181,112 @@ export function DeadlinesPage() {
                   </span>
                 </div>
                 <div className="overflow-hidden rounded-[22px] border border-line bg-card">
-                  {reviewQueue.map((deadline) => (
-                    <div
-                      key={deadline.id}
-                      className="border-b border-line px-4 py-3 last:border-b-0"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-ink">
-                            {deadline.deadline_type}
-                          </p>
-                          <p className="truncate text-xs text-muted">
-                            {deadline.application_no}
-                            {deadline.file_title
-                              ? ` · ${deadline.file_title}`
-                              : ""}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-xs text-muted">
-                          {formatDate(deadline.due_date)}
-                        </span>
-                      </div>
-                      {/* Explainability: rule, basis, offset, confidence. */}
-                      {deadline.rule_id && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                          {deadline.rule_description_tr && (
-                            <span>{deadline.rule_description_tr}</span>
-                          )}
-                          {deadline.basis_date && (
-                            <span>
-                              · Basis: {formatDate(deadline.basis_date)}
-                            </span>
-                          )}
-                          {deadline.offset_days != null && (
-                            <span>· +{deadline.offset_days} gün</span>
-                          )}
-                          {deadline.confidence === "low" && (
-                            <span className="rounded-full bg-bronze/14 px-1.5 py-0.5 font-bold text-bronze">
-                              Doğrulanmamış kural
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {/* Approve actions (spec 023). */}
-                      <div className="mt-2 flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={approvingId === deadline.id}
-                          onClick={() => approveDeadline(deadline.id)}
-                          className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
-                        >
-                          {approvingId === deadline.id
-                            ? "Onaylanıyor..."
-                            : "Onayla"}
-                        </button>
-                        {overrideId === deadline.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="date"
-                              value={overrideDate}
-                              onChange={(e) => setOverrideDate(e.target.value)}
-                              className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink focus:border-accent focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              disabled={!overrideDate}
-                              onClick={() =>
-                                approveDeadline(deadline.id, overrideDate)
-                              }
-                              className="rounded-full bg-accent px-2 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
-                            >
-                              Kaydet
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOverrideId(null);
-                                setOverrideDate("");
-                              }}
-                              className="text-[11px] text-muted hover:text-ink"
-                            >
-                              İptal
-                            </button>
+                  <VirtualList
+                    items={reviewQueue}
+                    estimateSize={100}
+                    renderItem={(deadline) => (
+                      <div
+                        key={deadline.id}
+                        className="border-b border-line px-4 py-3 last:border-b-0"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-ink">
+                              {deadline.deadline_type}
+                            </p>
+                            <p className="truncate text-xs text-muted">
+                              {deadline.application_no}
+                              {deadline.file_title
+                                ? ` · ${deadline.file_title}`
+                                : ""}
+                            </p>
                           </div>
-                        ) : (
+                          <span className="shrink-0 text-xs text-muted">
+                            {formatDate(deadline.due_date)}
+                          </span>
+                        </div>
+                        {/* Explainability: rule, basis, offset, confidence. */}
+                        {deadline.rule_id && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                            {deadline.rule_description_tr && (
+                              <span>{deadline.rule_description_tr}</span>
+                            )}
+                            {deadline.basis_date && (
+                              <span>
+                                · Basis: {formatDate(deadline.basis_date)}
+                              </span>
+                            )}
+                            {deadline.offset_days != null && (
+                              <span>· +{deadline.offset_days} gün</span>
+                            )}
+                            {deadline.confidence === "low" && (
+                              <span className="rounded-full bg-bronze/14 px-1.5 py-0.5 font-bold text-bronze">
+                                Doğrulanmamış kural
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {/* Approve actions (spec 023). */}
+                        <div className="mt-2 flex items-center gap-2">
                           <button
                             type="button"
                             disabled={approvingId === deadline.id}
-                            onClick={() => {
-                              setOverrideId(deadline.id);
-                              setOverrideDate(deadline.due_date);
-                            }}
-                            className="text-[11px] text-muted hover:text-ink"
+                            onClick={() => approveDeadline(deadline.id)}
+                            aria-label={`Süreyi onayla: ${deadline.deadline_type}`}
+                            className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
                           >
-                            Onayla + Tarih Değiştir
+                            {approvingId === deadline.id
+                              ? "Onaylanıyor..."
+                              : "Onayla"}
                           </button>
-                        )}
+                          {overrideId === deadline.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="date"
+                                value={overrideDate}
+                                onChange={(e) =>
+                                  setOverrideDate(e.target.value)
+                                }
+                                className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink focus:border-accent focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={!overrideDate}
+                                onClick={() =>
+                                  approveDeadline(deadline.id, overrideDate)
+                                }
+                                className="rounded-full bg-accent px-2 py-1 text-[11px] font-semibold text-cream hover:bg-accent/90 disabled:opacity-60"
+                              >
+                                Kaydet
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOverrideId(null);
+                                  setOverrideDate("");
+                                }}
+                                className="text-[11px] text-muted hover:text-ink"
+                              >
+                                İptal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={approvingId === deadline.id}
+                              onClick={() => {
+                                setOverrideId(deadline.id);
+                                setOverrideDate(deadline.due_date);
+                              }}
+                              className="text-[11px] text-muted hover:text-ink"
+                            >
+                              Onayla + Tarih Değiştir
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  />
                 </div>
                 {reviewError && (
                   <p className="mt-1.5 text-xs text-danger">{reviewError}</p>
@@ -364,51 +373,55 @@ export function DeadlinesPage() {
               <p className="text-xs text-danger">{annuityError}</p>
             ) : (
               <div className="overflow-hidden rounded-[22px] border border-line bg-card">
-                {annuities.map((ann) => {
-                  const overdue = ann.is_overdue;
-                  const inGrace = ann.is_in_grace;
-                  const paid = ann.status === "paid";
-                  return (
-                    <Link
-                      key={`${ann.file_id}-${ann.annuity_year}`}
-                      to={`/files/${ann.file_id}`}
-                      className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 last:border-b-0 hover:bg-cream/40"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">
-                          {ann.annuity_year}. yıl ücreti
-                        </p>
-                        <p className="truncate text-xs text-muted">
-                          {ann.application_no}
-                          {ann.file_title ? ` · ${ann.file_title}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <div className="hidden text-right text-xs text-muted sm:block">
-                          {ann.fee_total != null && (
-                            <p className="font-semibold text-ink">
-                              ₺{ann.fee_total.toLocaleString("tr-TR")}
-                            </p>
-                          )}
-                          <p>
-                            {paid
-                              ? `Ödendi ${formatDate(ann.paid_date ?? "")}`
-                              : formatDate(ann.due_date)}
+                <VirtualList
+                  items={annuities}
+                  estimateSize={56}
+                  renderItem={(ann) => {
+                    const overdue = ann.is_overdue;
+                    const inGrace = ann.is_in_grace;
+                    const paid = ann.status === "paid";
+                    return (
+                      <Link
+                        key={`${ann.file_id}-${ann.annuity_year}`}
+                        to={`/files/${ann.file_id}`}
+                        className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 last:border-b-0 hover:bg-cream/40"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {ann.annuity_year}. yıl ücreti
+                          </p>
+                          <p className="truncate text-xs text-muted">
+                            {ann.application_no}
+                            {ann.file_title ? ` · ${ann.file_title}` : ""}
                           </p>
                         </div>
-                        {paid ? (
-                          <StatusTag variant="green">Ödendi</StatusTag>
-                        ) : overdue ? (
-                          <StatusTag variant="red">Gecikmiş</StatusTag>
-                        ) : inGrace ? (
-                          <StatusTag variant="bronze">Ek sürede</StatusTag>
-                        ) : (
-                          <StatusTag variant="neutral">Bekleyen</StatusTag>
-                        )}
-                      </div>
-                    </Link>
-                  );
-                })}
+                        <div className="flex shrink-0 items-center gap-3">
+                          <div className="hidden text-right text-xs text-muted sm:block">
+                            {ann.fee_total != null && (
+                              <p className="font-semibold text-ink">
+                                ₺{ann.fee_total.toLocaleString("tr-TR")}
+                              </p>
+                            )}
+                            <p>
+                              {paid
+                                ? `Ödendi ${formatDate(ann.paid_date ?? "")}`
+                                : formatDate(ann.due_date)}
+                            </p>
+                          </div>
+                          {paid ? (
+                            <StatusTag variant="green">Ödendi</StatusTag>
+                          ) : overdue ? (
+                            <StatusTag variant="red">Gecikmiş</StatusTag>
+                          ) : inGrace ? (
+                            <StatusTag variant="bronze">Ek sürede</StatusTag>
+                          ) : (
+                            <StatusTag variant="neutral">Bekleyen</StatusTag>
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  }}
+                />
               </div>
             )}
           </section>

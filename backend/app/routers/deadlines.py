@@ -13,12 +13,14 @@ on a sticky note outside the system.
 import uuid
 from datetime import UTC, date, datetime
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func
+from sqlalchemy import func, text as sql_text
 from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.core.database import get_db
+from app.core.settings import settings
 from app.deadlines import get_rule_for_firm
 from app.ics import generate_ics
 from app.models import Deadline, PatentFile
@@ -213,10 +215,6 @@ def export_deadlines_ics(
     # Validate the token and set RLS context — same logic as
     # get_current_user, but we can't use Depends because the token comes
     # from a query param, not an Authorization header.
-    import jwt
-
-    from app.core.settings import settings
-
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
         user_uuid = uuid.UUID(payload.get("sub", ""))
@@ -226,8 +224,6 @@ def export_deadlines_ics(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Geçersiz token.",
         ) from exc
-
-    from sqlalchemy import text as sql_text
 
     db.execute(sql_text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm_uuid)})
 

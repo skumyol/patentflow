@@ -11,40 +11,27 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import AIDraft, Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.models import AIDraft, PatentFile, User
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed(admin_engine, draft_status="ready", output_text="AI generated text."):
     """Seed firm + staff + client + file + one draft in the given status."""
+    firm_a, staff_a = seed_firm(admin_engine, "Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, "Firm B")
+
     session = Session(admin_engine, expire_on_commit=False)
-    firm_a = Firm(name="Firm A")
-    firm_b = Firm(name="Firm B")
-    session.add_all([firm_a, firm_b])
-    session.flush()
-    staff_a = User(
-        firm_id=firm_a.id, email="staff@a.com", password_hash=hash_password("test123456")
-    )
     client_a = User(
         firm_id=firm_a.id,
         email="client@a.com",
         password_hash=hash_password("test123456"),
         role=CLIENT_ROLE,
     )
-    staff_b = User(
-        firm_id=firm_b.id, email="staff@b.com", password_hash=hash_password("test123456")
-    )
-    session.add_all([staff_a, client_a, staff_b])
+    session.add(client_a)
     session.flush()
 
     file_a = PatentFile(firm_id=firm_a.id, application_no="2024/0001", title="Test")
@@ -68,10 +55,6 @@ def _seed(admin_engine, draft_status="ready", output_text="AI generated text."):
     return result
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 def _audit_events(admin_engine, firm_id, action):
     with Session(admin_engine) as s:
         return s.execute(
@@ -90,7 +73,7 @@ def test_approve_ready_draft(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine)
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "approved"},
     )
     assert resp.status_code == 200
@@ -104,7 +87,7 @@ def test_reject_ready_draft(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine)
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "rejected"},
     )
     assert resp.status_code == 200
@@ -120,7 +103,7 @@ def test_edit_text_without_status_stays_ready(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine)
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"output_text": "Edited text."},
     )
     assert resp.status_code == 200
@@ -139,7 +122,7 @@ def test_approve_with_edited_text_stores_edited_version(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine)
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "approved", "output_text": "Final edited version."},
     )
     assert resp.status_code == 200
@@ -157,7 +140,7 @@ def test_approve_pending_draft_returns_409(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine, draft_status="pending")
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "approved"},
     )
     assert resp.status_code == 409
@@ -167,7 +150,7 @@ def test_approve_failed_draft_returns_409(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine, draft_status="failed")
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "approved"},
     )
     assert resp.status_code == 409
@@ -177,7 +160,7 @@ def test_reject_pending_draft_returns_409(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine, draft_status="pending")
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "rejected"},
     )
     assert resp.status_code == 409
@@ -190,7 +173,7 @@ def test_reapprove_after_edit(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine, draft_status="approved")
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "approved", "output_text": "Re-edited and re-approved."},
     )
     assert resp.status_code == 200
@@ -202,7 +185,7 @@ def test_reapprove_after_edit(client, admin_engine):
 
 def test_get_single_draft(client, admin_engine):
     firm_a, staff_a, _, _, draft, _, _ = _seed(admin_engine)
-    resp = client.get(f"/drafts/{draft.id}", headers=_auth(staff_a, firm_a))
+    resp = client.get(f"/drafts/{draft.id}", headers=auth_headers(staff_a, firm_a))
     assert resp.status_code == 200
     assert resp.json()["id"] == str(draft.id)
 
@@ -210,7 +193,7 @@ def test_get_single_draft(client, admin_engine):
 def test_get_nonexistent_draft_returns_404(client, admin_engine):
     firm_a, staff_a, _, _, _, _, _ = _seed(admin_engine)
     resp = client.get(
-        f"/drafts/{uuid.uuid4()}", headers=_auth(staff_a, firm_a)
+        f"/drafts/{uuid.uuid4()}", headers=auth_headers(staff_a, firm_a)
     )
     assert resp.status_code == 404
 
@@ -222,7 +205,7 @@ def test_client_cannot_review_draft(client, admin_engine):
     firm_a, _, client_a, _, draft, _, _ = _seed(admin_engine)
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(client_a, firm_a),
+        headers=auth_headers(client_a, firm_a),
         json={"status": "approved"},
     )
     assert resp.status_code == 403
@@ -233,7 +216,7 @@ def test_cross_firm_draft_returns_404(client, admin_engine):
     # Firm B's staff tries to access firm A's draft -- RLS hides it, 404.
     resp = client.patch(
         f"/drafts/{draft.id}",
-        headers=_auth(staff_b, firm_b),
+        headers=auth_headers(staff_b, firm_b),
         json={"status": "approved"},
     )
     assert resp.status_code == 404
@@ -241,5 +224,5 @@ def test_cross_firm_draft_returns_404(client, admin_engine):
 
 def test_client_cannot_get_draft(client, admin_engine):
     firm_a, _, client_a, _, draft, _, _ = _seed(admin_engine)
-    resp = client.get(f"/drafts/{draft.id}", headers=_auth(client_a, firm_a))
+    resp = client.get(f"/drafts/{draft.id}", headers=auth_headers(client_a, firm_a))
     assert resp.status_code == 403

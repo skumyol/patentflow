@@ -145,7 +145,7 @@ def get_portfolio_analytics(
 
     for patent in patents:
         fd = patent.filing_date
-        if not fd or fd < _PRE_2017_CUTOFF:
+        if fd is None or fd < _PRE_2017_CUTOFF:
             continue
         for year in range(_ANNUNITY_START_YEAR, _ANNUNITY_END_YEAR + 1):
             due = _add_years(fd, year)

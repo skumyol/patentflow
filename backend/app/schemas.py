@@ -443,3 +443,114 @@ class PortfolioAnalytics(BaseModel):
     filings_by_year: dict[str, int]
     deadline_risk: DeadlineRiskDistribution
     annuity_exposure: AnnuityExposure
+
+
+# --- Prior-art search (spec 033) ---
+
+
+class PriorArtSearchCreate(BaseModel):
+    query_text: str
+    file_id: uuid.UUID | None = None
+
+
+class PriorArtResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    similarity_score: float
+    title: str
+    abstract: str | None = None
+    applicants: list[str] = []
+    inventors: list[str] = []
+    ipc_classes: list[str] = []
+    cpc_classes: list[str] = []
+    filing_date: date | None = None
+    publication_date: date | None = None
+    priority_date: date | None = None
+    family_id: str | None = None
+    url: str
+    rank: int
+    reviewed: bool
+    relevant: bool | None = None
+    notes: str | None = None
+
+
+class PriorArtSearchOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    file_id: uuid.UUID | None = None
+    query_text: str
+    extracted_keywords: list[str] = []
+    extracted_classes: list[str] = []
+    status: str
+    result_count: int
+    novelty_risk: str | None = None
+    risk_summary: str | None = None
+    error_message: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    results: list[PriorArtResultOut] = []
+
+
+class PriorArtSearchSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    file_id: uuid.UUID | None = None
+    query_text: str
+    status: str
+    result_count: int
+    novelty_risk: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class PriorArtResultUpdate(BaseModel):
+    relevant: bool | None = None
+    notes: str | None = None
+
+
+class CorpusStatsOut(BaseModel):
+    total_patents: int
+    embedded_count: int
+    last_sync_at: datetime | None = None
+
+
+# --- Classification suggestion (spec 034) ---
+
+
+class ClassificationSuggestRequest(BaseModel):
+    scheme: Literal["both", "ipc", "cpc"] = "both"
+    text_source: Literal["file", "document", "override"] = "file"
+    text_override: str | None = None
+    keep_rejected: bool = True
+
+
+class ClassificationSuggestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    scheme: str
+    code: str
+    code_title: str | None = None
+    reasoning: str | None = None
+    confidence: str
+    status: str
+    model_used: str | None = None
+    created_at: datetime
+    reviewed_at: datetime | None = None
+    reviewed_by: uuid.UUID | None = None
+
+
+class ClassificationSuggestionReview(BaseModel):
+    status: Literal["accepted", "rejected"]
+
+
+class FileClassificationOut(BaseModel):
+    ipc_classes: list[str]
+    cpc_classes: list[str]
+
+
+class ClassificationSuggestResponse(BaseModel):
+    task_id: str

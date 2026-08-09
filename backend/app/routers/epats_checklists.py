@@ -107,7 +107,7 @@ def create_checklist(
         )
         .first()
     )
-    if not file:
+    if file is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found")
 
     cl = EpatsChecklist(
@@ -194,7 +194,7 @@ def toggle_item(
         )
         .first()
     )
-    if not item:
+    if item is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Checklist item not found")
     item.is_checked = body.is_checked
     item.checked_at = datetime.now(UTC) if body.is_checked else None
@@ -219,7 +219,7 @@ def record_filing(
         )
         .first()
     )
-    if not cl:
+    if cl is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Checklist not found")
     cl.status = "filed"
     cl.filed_date = body.filed_date
@@ -266,7 +266,7 @@ def cancel_checklist(
         )
         .first()
     )
-    if not cl:
+    if cl is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Checklist not found")
     cl.status = "cancelled"
     items = (

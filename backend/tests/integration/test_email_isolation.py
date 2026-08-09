@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.models import Email, Firm, FirmSmsSettings, FirmSmtpSettings, SmsMessage, User
 from app.security import hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
 
 pytestmark = requires_disposable_db
 
@@ -32,11 +32,6 @@ def app_engine():
     return create_engine(settings.database_url, pool_pre_ping=True)
 
 
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed_firm_with_email(session, firm_name, email_address, subject):
     firm = Firm(name=firm_name)
     session.add(firm)

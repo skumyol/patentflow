@@ -19,8 +19,9 @@ from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.models import AIDraft, Deadline, Document, Firm, PatentFile, User
-from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers
 
 pytestmark = requires_disposable_db
 
@@ -34,11 +35,6 @@ def app_engine():
     return create_engine(settings.database_url, pool_pre_ping=True)
 
 
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 @pytest.fixture
 def world(admin_engine):
     """One firm: staff, two clients, a file each, plus a document and a draft
@@ -133,10 +129,6 @@ def world(admin_engine):
     }
 
 
-def _auth(user, firm):
-    return {
-        "Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"
-    }
 
 
 def _as_client_session(engine, firm_id, client_user_id):
@@ -155,7 +147,7 @@ def _as_client_session(engine, firm_id, client_user_id):
 class TestClientReadScope:
     def test_client_sees_only_their_own_files(self, client, world):
         body = client.get(
-            "/portal/files", headers=_auth(world["client_a"], world["firm"])
+            "/portal/files", headers=auth_headers(world["client_a"], world["firm"])
         ).json()
         assert [f["application_no"] for f in body] == ["2024/0001"]
         # Neither the other client's file nor the unassigned one.
@@ -164,7 +156,7 @@ class TestClientReadScope:
 
     def test_client_sees_only_their_own_deadlines(self, client, world):
         body = client.get(
-            "/portal/files", headers=_auth(world["client_a"], world["firm"])
+            "/portal/files", headers=auth_headers(world["client_a"], world["firm"])
         ).json()
         types = [d["deadline_type"] for f in body for d in f["deadlines"]]
         assert types == ["itiraz"]
@@ -172,7 +164,7 @@ class TestClientReadScope:
     def test_generic_file_and_deadline_routes_are_client_scoped(self, client, world):
         """The shared staff endpoints narrow too — the policy does it, so
         every route inherits it rather than each one remembering."""
-        headers = _auth(world["client_a"], world["firm"])
+        headers = auth_headers(world["client_a"], world["firm"])
         files = client.get("/files", headers=headers).json()
         assert [f["application_no"] for f in files] == ["2024/0001"]
 
@@ -181,7 +173,7 @@ class TestClientReadScope:
 
     def test_staff_access_is_unchanged(self, client, world):
         """Dimension one must not regress: staff still see the whole firm."""
-        headers = _auth(world["staff"], world["firm"])
+        headers = auth_headers(world["staff"], world["firm"])
         files = client.get("/files", headers=headers).json()
         assert {f["application_no"] for f in files} == {
             "2024/0001",
@@ -226,7 +218,7 @@ class TestClientCannotReachWorkProduct:
     def test_client_cannot_read_drafts_through_the_route(self, client, world):
         response = client.get(
             f"/files/{world['file_a'].id}/drafts",
-            headers=_auth(world["client_a"], world["firm"]),
+            headers=auth_headers(world["client_a"], world["firm"]),
         )
         assert response.status_code == 403
 
@@ -241,14 +233,14 @@ class TestPortalIsReadOnly:
     )
     def test_client_cannot_mutate(self, client, world, method, path, kwargs):
         response = getattr(client, method)(
-            path, headers=_auth(world["client_a"], world["firm"]), **kwargs
+            path, headers=auth_headers(world["client_a"], world["firm"]), **kwargs
         )
         assert response.status_code == 403, response.text
 
     def test_client_cannot_upload_a_document(self, client, world):
         response = client.post(
             f"/files/{world['file_a'].id}/documents",
-            headers=_auth(world["client_a"], world["firm"]),
+            headers=auth_headers(world["client_a"], world["firm"]),
             files={"file": ("x.pdf", b"%PDF-1.4", "application/pdf")},
         )
         assert response.status_code == 403
@@ -256,7 +248,7 @@ class TestPortalIsReadOnly:
     def test_client_cannot_request_a_draft(self, client, world):
         response = client.post(
             f"/files/{world['file_a'].id}/drafts",
-            headers=_auth(world["client_a"], world["firm"]),
+            headers=auth_headers(world["client_a"], world["firm"]),
             json={"template_name": "itiraz", "params": {}},
         )
         assert response.status_code == 403
@@ -265,14 +257,14 @@ class TestPortalIsReadOnly:
         """Staff have no client scope set, so an unguarded /portal/files would
         hand them the entire firm under a client-shaped schema."""
         response = client.get(
-            "/portal/files", headers=_auth(world["staff"], world["firm"])
+            "/portal/files", headers=auth_headers(world["staff"], world["firm"])
         )
         assert response.status_code == 403
 
 
 class TestClientAssignment:
     def test_staff_can_assign_and_clear_a_client(self, client, world):
-        headers = _auth(world["staff"], world["firm"])
+        headers = auth_headers(world["staff"], world["firm"])
         file_id = world["file_unassigned"].id
 
         assigned = client.patch(
@@ -283,7 +275,7 @@ class TestClientAssignment:
         assert assigned.status_code == 200, assigned.text
 
         seen = client.get(
-            "/portal/files", headers=_auth(world["client_b"], world["firm"])
+            "/portal/files", headers=auth_headers(world["client_b"], world["firm"])
         ).json()
         assert "2024/0003" in [f["application_no"] for f in seen]
 
@@ -292,7 +284,7 @@ class TestClientAssignment:
         )
         assert cleared.status_code == 200
         seen_after = client.get(
-            "/portal/files", headers=_auth(world["client_b"], world["firm"])
+            "/portal/files", headers=auth_headers(world["client_b"], world["firm"])
         ).json()
         assert "2024/0003" not in [f["application_no"] for f in seen_after]
 
@@ -302,11 +294,11 @@ class TestClientAssignment:
         reality."""
         response = client.patch(
             f"/files/{world['file_unassigned'].id}/client",
-            headers=_auth(world["staff"], world["firm"]),
+            headers=auth_headers(world["staff"], world["firm"]),
             json={"client_user_id": str(world["staff"].id)},
         )
         assert response.status_code == 422
 
     def test_clients_endpoint_lists_only_clients(self, client, world):
-        body = client.get("/clients", headers=_auth(world["staff"], world["firm"])).json()
+        body = client.get("/clients", headers=auth_headers(world["staff"], world["firm"])).json()
         assert {c["email"] for c in body} == {"a@client.test", "b@client.test"}

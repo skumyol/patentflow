@@ -11,47 +11,33 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models import AIDraft, Deadline, Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed_two_firms(admin_engine):
     """Firm A: 2 active + 1 closed file, 1 overdue + 1 due-soon + 1 cancelled
     deadline, 1 ready + 1 approved + 1 rejected draft.
     Firm B: 1 file, 1 overdue deadline, 1 approved draft — to verify
     cross-firm isolation."""
+    firm_a, staff_a = seed_firm(admin_engine, firm_name="Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, firm_name="Firm B")
+
     today = date.today()
     past = today - timedelta(days=5)
     soon = today + timedelta(days=10)
 
     session = Session(admin_engine, expire_on_commit=False)
-    firm_a = Firm(name="Firm A")
-    firm_b = Firm(name="Firm B")
-    session.add_all([firm_a, firm_b])
-    session.flush()
-
-    staff_a = User(
-        firm_id=firm_a.id, email="staff@a.com", password_hash=hash_password("test123456")
-    )
     client_a = User(
         firm_id=firm_a.id,
         email="client@a.com",
         password_hash=hash_password("test123456"),
         role=CLIENT_ROLE,
     )
-    staff_b = User(
-        firm_id=firm_b.id, email="staff@b.com", password_hash=hash_password("test123456")
-    )
-    session.add_all([staff_a, client_a, staff_b])
+    session.add(client_a)
     session.flush()
 
     # Firm A files
@@ -85,15 +71,11 @@ def _seed_two_firms(admin_engine):
     return firm_a, staff_a, client_a, firm_b, staff_b
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 def test_reports_scoped_to_firm(client, admin_engine):
     """Firm A's report includes only firm A's data — firm B's file/deadline/draft
     are absent from every figure (RLS guarantees this)."""
     firm_a, staff_a, _, _, _ = _seed_two_firms(admin_engine)
-    resp = client.get("/reports", headers=_auth(staff_a, firm_a))
+    resp = client.get("/reports", headers=auth_headers(staff_a, firm_a))
     assert resp.status_code == 200
     body = resp.json()
 
@@ -123,7 +105,7 @@ def test_reports_scoped_to_firm(client, admin_engine):
 
 def test_reports_denied_for_client(client, admin_engine):
     firm_a, _, client_a, _, _ = _seed_two_firms(admin_engine)
-    resp = client.get("/reports", headers=_auth(client_a, firm_a))
+    resp = client.get("/reports", headers=auth_headers(client_a, firm_a))
     assert resp.status_code == 403
 
 
@@ -140,7 +122,7 @@ def test_reports_accepted_share_no_divide_by_zero(client, admin_engine):
     session.commit()
     session.close()
 
-    resp = client.get("/reports", headers=_auth(staff, firm))
+    resp = client.get("/reports", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     body = resp.json()
     assert body["ai_drafts_accepted_share"] == 0.0
@@ -150,7 +132,7 @@ def test_reports_accepted_share_no_divide_by_zero(client, admin_engine):
 def test_reports_overdue_excludes_closed(client, admin_engine):
     """A deadline with a past due_date but cancelled status is not overdue."""
     firm_a, staff_a, _, _, _ = _seed_two_firms(admin_engine)
-    resp = client.get("/reports", headers=_auth(staff_a, firm_a))
+    resp = client.get("/reports", headers=auth_headers(staff_a, firm_a))
     body = resp.json()
     # Firm A has 1 overdue (pending, past) + 1 cancelled (past but not pending).
     # The cancelled one must not be in overdue_deadlines.
@@ -170,7 +152,7 @@ def test_reports_empty_firm(client, admin_engine):
     session.commit()
     session.close()
 
-    resp = client.get("/reports", headers=_auth(staff, firm))
+    resp = client.get("/reports", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     body = resp.json()
     assert body["matters_by_status"] == {}

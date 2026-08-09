@@ -158,11 +158,11 @@ Exit criteria (pilot target, per ADR-0011):
 
 Duration: TBD
 Status: Partially done — EPATS workflow helper (spec 031) and portfolio
-analytics (spec 032) are implemented. Remaining items (prior-art search,
-claim comparison, CPC/IPC suggestion) are still research/blocked on
-licensed patent corpus + vector-store decisions. Deep-dive research
-completed 2026-08-09 for all 5 items — findings below, full docs in
-`docs/research/`.
+analytics (spec 032) are implemented. Prior-art search assistant (spec
+033) is drafted with ADRs (0017 BigQuery, 0018 pgvector + BGE-M3) —
+flagged for approval. Claim comparison and CPC/IPC suggestion are still
+research/blocked. Deep-dive research completed 2026-08-09 for all 5
+items — findings below, full docs in `docs/research/`.
 
 - [x] EPATS workflow helper — spec 031 (Done: `epats_checklists` +
       `epats_checklist_items` tables with RLS, 6 action-type templates,
@@ -179,10 +179,12 @@ completed 2026-08-09 for all 5 items — findings below, full docs in
       work — a separate future feature. Checklist/tracking-only remains
       the only safe MVP path.
 
-- [ ] Prior-art search assistant — `docs/research/prior_art_search.md`
-      (still needs licensed patent corpus + vector-store decision; a
-      community MCP server for TÜRKPATENT search exists at
-      `markapatent-mcp.fastmcp.app` but covers only Turkish filings)
+- [ ] Prior-art search assistant — spec 033 (Draft, flagged for
+      approval). Architecture: Google BigQuery TR patent corpus (~300K)
+      → BGE-M3 embeddings via OpenRouter → pgvector semantic search.
+      ADR-0017 (BigQuery data source) + ADR-0018 (pgvector + BGE-M3)
+      both Proposed. Async via procrastinate. New deps:
+      `google-cloud-bigquery`, `pgvector`. GCP service account required.
       **[2026-08-09 research]**
       `docs/research/2026-08-prior-art-search-research.md`: EPO OPS (free,
       REST, 80+ countries) is the strongest free data source; USPTO ODP
@@ -203,7 +205,13 @@ completed 2026-08-09 for all 5 items — findings below, full docs in
       Guardrails needed: source-citation enforcement, confidence
       calibration, "not found" vs hallucination.
 
-- [ ] CPC/IPC suggestion
+- [x] CPC/IPC suggestion — spec 034 (Done: `classification_suggestions`
+      table with RLS, `ipc_classes`/`cpc_classes` columns on
+      `patent_files`, async LLM suggestion task via Procrastinate,
+      code normalisation to canonical CPC/IPC format, accept/reject
+      workflow with audit events, FileDetailPage "Sınıflandırma" section
+      with text source dropdown, keep_rejected checkbox, confidence
+      badges, and accept/reject buttons. 16 integration tests.).
       **[2026-08-09 research]**
       `docs/research/2026-08-claim-comparison-cpc-ipc-research.md` (Part II):
       feasibility high for suggestion, moderate for high-accuracy. Hybrid

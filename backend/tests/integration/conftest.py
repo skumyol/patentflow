@@ -3,7 +3,7 @@
 Provides a function-scoped TestClient and admin_engine to all integration
 test files, eliminating duplicate fixture definitions. The client is
 function-scoped (not session-scoped) because the Procrastinate listener
-holds database locks that conflict with wipe_all TRUNCATE between tests.
+holds database locks that conflict with TRUNCATE between tests.
 Starting/stopping the client per test is ~1s overhead but guarantees
 clean isolation.
 
@@ -15,14 +15,30 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.main import app
 from app.models import Firm, PatentFile, User
 from app.security import create_access_token, hash_password
-from tests.conftest import wipe_all
+from tests.conftest import TABLES_IN_DELETE_ORDER
+
+# DELETE FROM is used instead of TRUNCATE CASCADE because the Procrastinate
+# listener (started by the app lifespan) holds locks that conflict with
+# TRUNCATE's ACCESS EXCLUSIVE requirement. DELETE only needs row-level locks.
+# The migration user (patentflow) is a superuser, so RLS is bypassed.
+_DELETE_SQL = [
+    text(f"DELETE FROM {tbl}") for tbl in TABLES_IN_DELETE_ORDER
+]
+
+
+def _wipe_all_delete(engine) -> None:
+    """Delete all rows from tenant tables in FK dependency order."""
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL lock_timeout = '10s'"))
+        for stmt in _DELETE_SQL:
+            conn.execute(stmt)
 
 
 @pytest.fixture
@@ -41,9 +57,9 @@ def admin_engine():
 @pytest.fixture(autouse=True)
 def _clean_db(admin_engine):
     """Wipe all tenant tables before and after each test."""
-    wipe_all(admin_engine)
+    _wipe_all_delete(admin_engine)
     yield
-    wipe_all(admin_engine)
+    _wipe_all_delete(admin_engine)
 
 
 def seed_firm(

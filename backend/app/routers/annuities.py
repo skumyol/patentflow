@@ -216,7 +216,7 @@ def list_file_annuities(
         )
         .first()
     )
-    if not file:
+    if file is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found")
     if file.ip_type != "patent":
         raise HTTPException(
@@ -276,7 +276,7 @@ def record_annuity_payment(
         )
         .first()
     )
-    if not file:
+    if file is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found")
     if file.ip_type != "patent":
         raise HTTPException(

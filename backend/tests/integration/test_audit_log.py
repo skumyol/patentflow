@@ -13,45 +13,29 @@ from sqlalchemy.orm import Session
 
 from app.core.database import engine as rls_engine
 from app.models import Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed(admin_engine):
+    firm_a, staff_a = seed_firm(admin_engine, firm_name="Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, firm_name="Firm B")
     session = Session(admin_engine, expire_on_commit=False)
-    firm_a = Firm(name="Firm A")
-    firm_b = Firm(name="Firm B")
-    session.add_all([firm_a, firm_b])
-    session.flush()
-
-    staff_a = User(firm_id=firm_a.id, email="staff@a.com", password_hash=hash_password("test123456"))
     client_a = User(
         firm_id=firm_a.id,
         email="client@a.com",
         password_hash=hash_password("test123456"),
         role=CLIENT_ROLE,
     )
-    staff_b = User(firm_id=firm_b.id, email="staff@b.com", password_hash=hash_password("test123456"))
-    session.add_all([staff_a, client_a, staff_b])
-
+    session.add(client_a)
     file_a = PatentFile(firm_id=firm_a.id, application_no="2024/A0001", title="A")
-    session.add_all([file_a])
+    session.add(file_a)
     session.commit()
     session.close()
     return firm_a, staff_a, client_a, file_a, firm_b, staff_b
-
-
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
 
 
 def _audit_count(admin_engine):
@@ -71,7 +55,7 @@ def test_file_create_logs(client, admin_engine):
     firm_a, staff_a, _, _, _, _ = _seed(admin_engine)
     resp = client.post(
         "/files",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"application_no": "2024/A0099", "title": "new"},
     )
     assert resp.status_code == 201
@@ -83,7 +67,7 @@ def test_file_update_logs_changed_fields(client, admin_engine):
     firm_a, staff_a, _, file_a, _, _ = _seed(admin_engine)
     client.patch(
         f"/files/{file_a.id}",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"status": "closed", "title": "renamed"},
     )
     rows = _events(admin_engine, firm_a.id)
@@ -95,7 +79,7 @@ def test_document_upload_logs(client, admin_engine):
     firm_a, staff_a, _, file_a, _, _ = _seed(admin_engine)
     resp = client.post(
         f"/files/{file_a.id}/documents",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         files={"file": ("letter.png", b"\x89PNG\r\n\x1a\n", "image/png")},
     )
     assert resp.status_code == 201
@@ -105,7 +89,7 @@ def test_document_upload_logs(client, admin_engine):
 
 def test_deadline_create_and_update_log(client, admin_engine):
     firm_a, staff_a, _, file_a, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     created = client.post(
         f"/files/{file_a.id}/deadlines",
         headers=headers,
@@ -124,7 +108,7 @@ def test_draft_create_logs(client, admin_engine):
     firm_a, staff_a, _, file_a, _, _ = _seed(admin_engine)
     resp = client.post(
         f"/files/{file_a.id}/drafts",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"template_name": "itiraz", "params": {}},
     )
     assert resp.status_code == 201
@@ -136,7 +120,7 @@ def test_client_create_logs(client, admin_engine):
     firm_a, staff_a, _, _, _, _ = _seed(admin_engine)
     resp = client.post(
         "/clients",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"email": "newc@a.com", "password": "test123456"},
     )
     assert resp.status_code == 201
@@ -148,7 +132,7 @@ def test_file_assign_client_logs(client, admin_engine):
     firm_a, staff_a, client_a, file_a, _, _ = _seed(admin_engine)
     client.patch(
         f"/files/{file_a.id}/client",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"client_user_id": str(client_a.id)},
     )
     rows = _events(admin_engine, firm_a.id)
@@ -159,7 +143,7 @@ def test_password_change_logs_no_password_material(client, admin_engine):
     firm_a, staff_a, _, _, _, _ = _seed(admin_engine)
     client.post(
         "/auth/change-password",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"current_password": "test123456", "new_password": "newpass123"},
     )
     rows = _events(admin_engine, firm_a.id)
@@ -181,11 +165,11 @@ def test_failed_action_logs_nothing(client, admin_engine):
     firm_a, staff_a, _, _, _, _ = _seed(admin_engine)
     before = _audit_count(admin_engine)
     # Missing required application_no -> 422, no row created.
-    client.post("/files", headers=_auth(staff_a, firm_a), json={"title": "x"})
+    client.post("/files", headers=auth_headers(staff_a, firm_a), json={"title": "x"})
     # Duplicate client email -> 409, no row.
     client.post(
         "/clients",
-        headers=_auth(staff_a, firm_a),
+        headers=auth_headers(staff_a, firm_a),
         json={"email": "client@a.com", "password": "test123456"},
     )
     assert _audit_count(admin_engine) == before
@@ -193,7 +177,7 @@ def test_failed_action_logs_nothing(client, admin_engine):
 
 def test_get_audit_filters(client, admin_engine):
     firm_a, staff_a, _, file_a, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     # Create a file (file.create) and a deadline (deadline.create).
     client.post("/files", headers=headers, json={"application_no": "2024/A0050", "title": "x"})
     client.post(
@@ -217,7 +201,7 @@ def test_get_audit_filters(client, admin_engine):
 
 def test_get_audit_newest_first(client, admin_engine):
     firm_a, staff_a, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     client.post("/files", headers=headers, json={"application_no": "2024/A0050", "title": "x"})
     client.post("/files", headers=headers, json={"application_no": "2024/A0051", "title": "y"})
 
@@ -229,7 +213,7 @@ def test_get_audit_newest_first(client, admin_engine):
 
 def test_client_get_audit_returns_403(client, admin_engine):
     firm_a, _, client_a, _, _, _ = _seed(admin_engine)
-    resp = client.get("/audit", headers=_auth(client_a, firm_a))
+    resp = client.get("/audit", headers=auth_headers(client_a, firm_a))
     assert resp.status_code == 403
 
 
@@ -240,7 +224,7 @@ def test_client_sees_zero_audit_rows_at_db_level(client, admin_engine):
     firm_a, staff_a, client_a, _, _, _ = _seed(admin_engine)
     # Generate at least one event.
     client.post(
-        "/files", headers=_auth(staff_a, firm_a), json={"application_no": "2024/A0050", "title": "x"}
+        "/files", headers=auth_headers(staff_a, firm_a), json={"application_no": "2024/A0050", "title": "x"}
     )
     assert _audit_count(admin_engine) > 0
 
@@ -256,9 +240,9 @@ def test_client_sees_zero_audit_rows_at_db_level(client, admin_engine):
 def test_cross_firm_isolation(client, admin_engine):
     firm_a, staff_a, _, _, firm_b, staff_b = _seed(admin_engine)
     client.post(
-        "/files", headers=_auth(staff_a, firm_a), json={"application_no": "2024/A0050", "title": "x"}
+        "/files", headers=auth_headers(staff_a, firm_a), json={"application_no": "2024/A0050", "title": "x"}
     )
     # Firm B sees none of firm A's events.
-    body = client.get("/audit", headers=_auth(staff_b, firm_b)).json()
+    body = client.get("/audit", headers=auth_headers(staff_b, firm_b)).json()
     assert body == []
     assert _events(admin_engine, firm_b.id) == []

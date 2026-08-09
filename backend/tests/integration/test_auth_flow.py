@@ -16,22 +16,11 @@ using the superuser role, would not have.
 import uuid
 
 import pytest
-from sqlalchemy import create_engine
 
-from app.core.settings import settings
-from tests.conftest import requires_disposable_db, wipe_all
+from tests.conftest import requires_disposable_db
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.
 pytestmark = requires_disposable_db
-
-
-
-@pytest.fixture(autouse=True)
-def _clean_db():
-    admin_engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 
 
 def _unique_email() -> str:

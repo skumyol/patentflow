@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.audit import record_audit
 from app.core.database import get_db
 from app.core.settings import settings
-from app.models import Document, PatentFile
+from app.models import Deadline, Document, PatentFile
 from app.schemas import (
     DeadlineOut,
     DocumentOut,
@@ -25,6 +25,7 @@ from app.schemas import (
 )
 from app.security import CurrentUser, get_current_user, require_staff
 from app.storage import LocalDiskStorage, make_storage_key
+from app.tasks import process_document_ocr
 
 router = APIRouter(tags=["files"])
 
@@ -115,7 +116,6 @@ def get_file(
     if file is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dosya bulunamadı.")
     documents = db.query(Document).filter(Document.file_id == file_id).all()
-    from app.models import Deadline
     deadlines = db.query(Deadline).filter(Deadline.file_id == file_id).all()
     return PatentFileDetailOut(
         id=file.id,
@@ -205,8 +205,6 @@ async def upload_document(
     # matching comment in routers/drafts.py. The bare name does not match the
     # registered "app.tasks.process_document_ocr", so every upload enqueued a
     # job the worker could not import and no document was ever OCR'd.
-    from app.tasks import process_document_ocr
-
     process_document_ocr.configure(
         queue="ocr_high",
         lock="document_" + str(doc.id),

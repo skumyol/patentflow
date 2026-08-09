@@ -124,11 +124,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               PatentFlow TR
             </span>
           </div>
-          <nav className="flex flex-col gap-1">
+          <nav className="flex flex-col gap-1" aria-label="Ana navigasyon">
             {navItems.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
+                aria-label={item.label}
                 className={`rounded-[12px] px-2.5 py-2 text-xs transition ${
                   isActive(item.matches)
                     ? "bg-cream/12 text-cream"
@@ -157,6 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               to="/settings"
               className="text-[11px] text-cream/70 hover:text-cream"
+              aria-label="Ayarlar"
             >
               Ayarlar
             </Link>
@@ -164,6 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={handleLogout}
               className="text-[11px] text-cream/70 hover:text-cream"
+              aria-label="Çıkış yap"
             >
               Çıkış yap
             </button>
@@ -185,6 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               to="/settings"
               className="text-[11px] text-cream/70 hover:text-cream"
+              aria-label="Ayarlar"
             >
               Ayarlar
             </Link>
@@ -192,16 +196,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={handleLogout}
               className="text-[11px] text-cream/70 hover:text-cream"
+              aria-label="Çıkış yap"
             >
               Çıkış
             </button>
           </div>
         </div>
-        <nav className="mt-2 flex gap-1.5">
+        <nav className="mt-2 flex gap-1.5" aria-label="Mobil navigasyon">
           {navItems.map((item) => (
             <Link
               key={item.to}
               to={item.to}
+              aria-label={item.label}
               className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                 isActive(item.matches)
                   ? "bg-cream/12 text-cream"

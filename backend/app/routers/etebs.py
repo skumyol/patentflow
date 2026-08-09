@@ -22,8 +22,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.settings import settings
-from app.models import AuditEvent, Document, Firm, PatentFile
+from app.models import AuditEvent, Deadline, Document, Firm, PatentFile
 from app.security import CurrentUser, require_staff
+from app.tasks import fetch_and_persist_etebs
 
 router = APIRouter(tags=["etebs"])
 
@@ -172,8 +173,6 @@ def trigger_etebs_pull(
 
     # ADR-0012: Phase 1 (fetch+persist, at-most-once per evrak) defers
     # Phase 2 (process from storage, retryable) itself when done.
-    from app.tasks import fetch_and_persist_etebs
-
     fetch_and_persist_etebs.configure(
         queue="ocr_high",
         lock=f"etebs_pull_{current_user.firm_id}",
@@ -210,8 +209,6 @@ def get_etebs_inbox(
     )
 
     # Query deadlines for review_state derivation.
-    from app.models import Deadline
-
     today = datetime.now(UTC).date()
     deadline_map: dict[UUID, list] = {}
     if rows:

@@ -14,8 +14,9 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Deadline, Firm, PatentFile, User
-from app.security import create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers
 
 pytestmark = requires_disposable_db
 
@@ -25,13 +26,6 @@ pytestmark = requires_disposable_db
 TODAY = datetime.now(UTC).date()
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed_firm(session, firm_name, email, deadlines):
     """One firm, one user, one file, and its deadlines.
     `deadlines` is a list of (deadline_type, due_date, status)."""
@@ -64,10 +58,6 @@ def _seed_firm(session, firm_name, email, deadlines):
     return firm, user, file
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 def test_deadlines_are_scoped_to_the_callers_firm(client, admin_engine):
     session = Session(admin_engine, expire_on_commit=False)
     firm_a, user_a, _ = _seed_firm(
@@ -79,7 +69,7 @@ def test_deadlines_are_scoped_to_the_callers_firm(client, admin_engine):
     session.commit()
     session.close()
 
-    response = client.get("/deadlines", headers=_auth(user_a, firm_a))
+    response = client.get("/deadlines", headers=auth_headers(user_a, firm_a))
     assert response.status_code == 200, response.text
     body = response.json()
 
@@ -98,7 +88,7 @@ def test_rows_carry_file_context(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     assert body[0]["application_no"] == "2024/C0001"
     assert body[0]["file_title"] == "Firm C dosyası"
     assert body[0]["file_id"] == str(file.id)
@@ -119,7 +109,7 @@ def test_ordered_soonest_first(client, admin_engine):
     session.commit()
     session.close()
 
-    body = client.get("/deadlines", headers=_auth(user, firm)).json()
+    body = client.get("/deadlines", headers=auth_headers(user, firm)).json()
     assert [d["deadline_type"] for d in body] == ["acil", "yakin", "gec"]
 
 
@@ -137,7 +127,7 @@ def test_status_and_due_before_filters(client, admin_engine):
     )
     session.commit()
     session.close()
-    headers = _auth(user, firm)
+    headers = auth_headers(user, firm)
 
     pending = client.get("/deadlines?status=pending", headers=headers).json()
     assert {d["deadline_type"] for d in pending} == {"acik", "uzak"}

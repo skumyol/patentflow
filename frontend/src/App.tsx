@@ -9,6 +9,7 @@ import { ETEBSPage } from "./pages/ETEBSPage";
 import { FileDetailPage } from "./pages/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
+import { PriorArtSearchPage } from "./pages/PriorArtSearchPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -72,6 +73,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/prior-art/:searchId"
+            element={
+              <ProtectedRoute>
+                <PriorArtSearchPage />
               </ProtectedRoute>
             }
           />

@@ -21,19 +21,11 @@ from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.models import Document, Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers
 
 pytestmark = requires_disposable_db
-
-
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 
 
 def _seed(admin_engine):
@@ -100,10 +92,6 @@ def _seed_with_tebligat(admin_engine, firm_name, evrak_no, dosya_no, applicant=N
     return firm, staff
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 # --- POST /etebs/token (spec 025) ---
 
 
@@ -112,7 +100,7 @@ def test_set_token_persists_and_returns_ack(client, admin_engine):
     resp = client.post(
         "/etebs/token",
         json={"token": "test-token-12345"},
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -134,7 +122,7 @@ def test_set_token_denied_for_client(client, admin_engine):
     resp = client.post(
         "/etebs/token",
         json={"token": "test-token"},
-        headers=_auth(client_user, firm),
+        headers=auth_headers(client_user, firm),
     )
     assert resp.status_code == 403
 
@@ -145,7 +133,7 @@ def test_set_token_denied_for_client(client, admin_engine):
 def test_status_not_connected_when_no_token(client, admin_engine):
     firm, staff, _ = _seed(admin_engine)
     with patch.object(settings, "etebs_token", None):
-        resp = client.get("/etebs/status", headers=_auth(staff, firm))
+        resp = client.get("/etebs/status", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     body = resp.json()
     assert body["connected"] is False
@@ -159,9 +147,9 @@ def test_status_connected_after_token_set(client, admin_engine):
     client.post(
         "/etebs/token",
         json={"token": "fresh-token"},
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
     )
-    resp = client.get("/etebs/status", headers=_auth(staff, firm))
+    resp = client.get("/etebs/status", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     body = resp.json()
     assert body["connected"] is True
@@ -179,7 +167,7 @@ def test_status_expired_when_token_past_24h(client, admin_engine):
     session.commit()
     session.close()
 
-    resp = client.get("/etebs/status", headers=_auth(staff, firm))
+    resp = client.get("/etebs/status", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     body = resp.json()
     assert body["connected"] is False
@@ -188,7 +176,7 @@ def test_status_expired_when_token_past_24h(client, admin_engine):
 
 def test_status_denied_for_client(client, admin_engine):
     firm, _, client_user = _seed(admin_engine)
-    resp = client.get("/etebs/status", headers=_auth(client_user, firm))
+    resp = client.get("/etebs/status", headers=auth_headers(client_user, firm))
     assert resp.status_code == 403
 
 
@@ -202,7 +190,7 @@ def test_pull_returns_202_when_token_set(client, admin_engine):
         patch("app.tasks.fetch_and_persist_etebs") as mock_task,
     ):
         mock_task.configure.return_value.defer = MagicMock()
-        resp = client.post("/etebs/pull", headers=_auth(staff, firm))
+        resp = client.post("/etebs/pull", headers=auth_headers(staff, firm))
     assert resp.status_code == 202
     body = resp.json()
     assert body["status"] == "accepted"
@@ -211,7 +199,7 @@ def test_pull_returns_202_when_token_set(client, admin_engine):
 def test_pull_returns_400_when_no_token(client, admin_engine):
     firm, staff, _ = _seed(admin_engine)
     with patch.object(settings, "etebs_token", None):
-        resp = client.post("/etebs/pull", headers=_auth(staff, firm))
+        resp = client.post("/etebs/pull", headers=auth_headers(staff, firm))
     assert resp.status_code == 400
     assert "token" in resp.json()["detail"].lower()
 
@@ -224,21 +212,21 @@ def test_pull_uses_firm_token_over_env_var(client, admin_engine):
     client.post(
         "/etebs/token",
         json={"token": "firm-specific-token"},
-        headers=_auth(staff, firm),
+        headers=auth_headers(staff, firm),
     )
     with (
         patch.object(settings, "etebs_token", None),
         patch("app.tasks.fetch_and_persist_etebs") as mock_task,
     ):
         mock_task.configure.return_value.defer = MagicMock()
-        resp = client.post("/etebs/pull", headers=_auth(staff, firm))
+        resp = client.post("/etebs/pull", headers=auth_headers(staff, firm))
     assert resp.status_code == 202
 
 
 def test_pull_denied_for_client(client, admin_engine):
     firm, _, client_user = _seed(admin_engine)
     with patch.object(settings, "etebs_token", "test-token"):
-        resp = client.post("/etebs/pull", headers=_auth(client_user, firm))
+        resp = client.post("/etebs/pull", headers=auth_headers(client_user, firm))
     assert resp.status_code == 403
 
 
@@ -249,7 +237,7 @@ def test_inbox_returns_tebligat_rows(client, admin_engine):
     firm, staff = _seed_with_tebligat(
         admin_engine, "Inbox Firm", "EVR-001", "2024/0001", applicant="ACME Corp"
     )
-    resp = client.get("/etebs/inbox", headers=_auth(staff, firm))
+    resp = client.get("/etebs/inbox", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     rows = resp.json()
     assert len(rows) == 1
@@ -269,13 +257,13 @@ def test_inbox_is_firm_scoped(client, admin_engine):
         admin_engine, "Firm B", "EVR-B", "2024/0002"
     )
 
-    resp_a = client.get("/etebs/inbox", headers=_auth(staff_a, firm_a))
+    resp_a = client.get("/etebs/inbox", headers=auth_headers(staff_a, firm_a))
     assert resp_a.status_code == 200
     rows_a = resp_a.json()
     assert len(rows_a) == 1
     assert rows_a[0]["evrak_no"] == "EVR-A"
 
-    resp_b = client.get("/etebs/inbox", headers=_auth(staff_b, firm_b))
+    resp_b = client.get("/etebs/inbox", headers=auth_headers(staff_b, firm_b))
     assert resp_b.status_code == 200
     rows_b = resp_b.json()
     assert len(rows_b) == 1
@@ -284,12 +272,12 @@ def test_inbox_is_firm_scoped(client, admin_engine):
 
 def test_inbox_denied_for_client(client, admin_engine):
     firm, _, client_user = _seed(admin_engine)
-    resp = client.get("/etebs/inbox", headers=_auth(client_user, firm))
+    resp = client.get("/etebs/inbox", headers=auth_headers(client_user, firm))
     assert resp.status_code == 403
 
 
 def test_inbox_empty_when_no_tebligat(client, admin_engine):
     firm, staff, _ = _seed(admin_engine)
-    resp = client.get("/etebs/inbox", headers=_auth(staff, firm))
+    resp = client.get("/etebs/inbox", headers=auth_headers(staff, firm))
     assert resp.status_code == 200
     assert resp.json() == []

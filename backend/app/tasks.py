@@ -29,12 +29,16 @@ from app.etebs import ETEBSClient, ETEBSError, ETEBSTokenExpiredError, map_dosya
 from app.extraction import create_deadline_from_extraction, extract
 from app.models import (
     AIDraft,
+    ClassificationSuggestion,
     Document,
     Email,
     EtebsDownload,
     Firm,
     MarksoftMatter,
+    PatentCorpus,
     PatentFile,
+    PriorArtResult,
+    PriorArtSearch,
     SmsMessage,
 )
 from app.sms import _iletimerkezi_send, _record_sms_audit, _resolve_sms_credentials
@@ -1043,3 +1047,408 @@ def _escalation_already_recorded(
         },
     )
     return result.first() is not None
+
+
+# --- Prior-art search (spec 033 / ADR-0017 + ADR-0018) ---
+
+
+def _simple_keyword_extract(text: str, top_n: int = 10) -> list[str]:
+    """Simple TF-based keyword extraction when AI is disabled.
+
+    Splits by punctuation/whitespace, removes common Turkish + English
+    stop words, returns top_n by frequency.
+    """
+    import re
+    from collections import Counter
+
+    stop_words = {
+        "ve", "bir", "bu", "ile", "için", "gibi", "kadar", "ancak",
+        "the", "a", "an", "and", "or", "of", "to", "in", "for", "with",
+        "by", "is", "are", "was", "were", "be", "been", "being",
+        "have", "has", "had", "do", "does", "did", "will", "would",
+        "could", "should", "may", "might", "shall", "can",
+        "bu", "şu", "o", "ben", "sen", "biz", "siz", "onlar",
+        "benim", "senin", "bizim", "sizin", "onların",
+        "de", "da", "ki", "mi", "mı", "mu", "mü",
+    }
+    words = re.findall(r"[a-zA-ZçğıöşüÇĞİÖŞÜ]{3,}", text.lower())
+    filtered = [w for w in words if w not in stop_words]
+    return [w for w, _ in Counter(filtered).most_common(top_n)]
+
+
+def _espacenet_url(publication_number: str) -> str:
+    """Construct an Espacenet URL from a BigQuery publication_number."""
+    return f"https://worldwide.espacenet.com/patent/search?q={publication_number}"
+
+
+@procrastinate_app.task(queue="ai_draft", retry=0)
+def sync_patent_corpus(limit: int | None = None) -> None:
+    """Sync the TR patent corpus from Google BigQuery (ADR-0017).
+
+    1. Fetch TR patents from BigQuery (optionally limited by `limit` for
+       testing/initial partial loads).
+    2. Upsert into patent_corpus (ON CONFLICT publication_number UPDATE).
+    3. For new/updated rows without embedding: batch embed with BGE-M3.
+
+    Uses a non-RLS session (patent_corpus is global, not tenant-scoped).
+    """
+    from datetime import UTC, datetime
+
+    from app.bigquery import PatentBigQueryClient
+    from app.embeddings import embed_batch
+
+    db = Session(engine)  # no RLS — global table
+    try:
+        client = PatentBigQueryClient()
+        rows = client.fetch_patents(limit=limit)
+        logger.info("BigQuery returned %d TR patents", len(rows))
+
+        # Find which rows need embedding
+        to_embed: list[tuple[int, str]] = []
+        now = datetime.now(UTC)
+
+        for row_data in rows:
+            pub_num = row_data["publication_number"]
+            existing = (
+                db.query(PatentCorpus)
+                .filter(PatentCorpus.publication_number == pub_num)
+                .first()
+            )
+            text_to_embed = (row_data["title"] or "") + " " + (row_data["abstract"] or "")
+            text_to_embed = text_to_embed.strip()
+
+            if existing:
+                # Update bibliographic data
+                for key, val in row_data.items():
+                    setattr(existing, key, val)
+                existing.corpus_synced_at = now
+                if not existing.embedded_at and text_to_embed:
+                    to_embed.append((existing.id, text_to_embed))
+            else:
+                # Insert new — embedding will be set after
+                corpus_row = PatentCorpus(
+                    embedding=[0.0] * 1024,  # placeholder, replaced after embedding
+                    **row_data,
+                )
+                corpus_row.corpus_synced_at = now
+                db.add(corpus_row)
+                db.flush()
+                if text_to_embed:
+                    to_embed.append((corpus_row.id, text_to_embed))
+
+        db.commit()
+        logger.info("Upserted %d corpus rows, %d need embedding", len(rows), len(to_embed))
+
+        # Batch embed
+        if to_embed:
+            import asyncio
+
+            ids = [r[0] for r in to_embed]
+            texts = [r[1] for r in to_embed]
+            embeddings = asyncio.run(embed_batch(texts))
+
+            for row_id, embedding in zip(ids, embeddings, strict=True):
+                db.query(PatentCorpus).filter(PatentCorpus.id == row_id).update(
+                    {"embedding": embedding, "embedded_at": now}
+                )
+            db.commit()
+            logger.info("Embedded %d corpus rows", len(to_embed))
+
+    except Exception:
+        db.rollback()
+        logger.exception("Corpus sync failed")
+        raise
+    finally:
+        db.close()
+
+
+@procrastinate_app.task(queue="ai_draft", retry=2)
+def run_prior_art_search(search_id: str, firm_id: str) -> None:
+    """Run a prior-art search in the background (spec 033).
+
+    1. If firms.external_ai_allowed: call LLM to extract keywords/classes,
+       embed query_text with BGE-M3. Else: simple keyword extraction, no
+       embedding.
+    2. If embedding available: pgvector cosine similarity search (top 50,
+       min 0.5). Else: keyword fallback (SQL ILIKE).
+    3. Store results in prior_art_results.
+    4. If AI allowed: LLM novelty risk summary (Turkish).
+    5. Set status='completed'. On failure: status='failed' with error.
+    """
+    import asyncio
+    import json
+
+    from pgvector.sqlalchemy import Vector
+
+    fid = uuid.UUID(firm_id)
+    sid = uuid.UUID(search_id)
+    db = _get_worker_session(fid)
+    try:
+        search = db.get_one(PriorArtSearch, sid)
+        firm = db.get_one(Firm, fid)
+        ai_allowed = firm.external_ai_allowed
+
+        # Step 1: keyword extraction + embedding
+        keywords: list[str] = []
+        classes: list[str] = []
+        query_embedding: list[float] | None = None
+
+        if ai_allowed and settings.openrouter_api_key:
+            # LLM keyword/class extraction
+            try:
+                prompt = (
+                    "You are a patent search assistant. Extract search keywords "
+                    "and suggest CPC/IPC classification codes from the following "
+                    'invention disclosure. Return JSON: {"keywords": [...], '
+                    '"cpc_classes": [...], "ipc_classes": [...]}.\n'
+                    "Do not invent classifications not supported by the text.\n"
+                    f"Disclosure: {search.query_text}"
+                )
+                text_output, _ = asyncio.run(generate(prompt))
+                # Try to parse JSON from the LLM output
+                try:
+                    parsed = json.loads(text_output)
+                    keywords = parsed.get("keywords", [])
+                    classes = parsed.get("cpc_classes", []) + parsed.get("ipc_classes", [])
+                except (json.JSONDecodeError, KeyError):
+                    keywords = _simple_keyword_extract(search.query_text)
+            except Exception as exc:
+                logger.warning("LLM keyword extraction failed: %s", exc)
+                keywords = _simple_keyword_extract(search.query_text)
+
+            # BGE-M3 embedding
+            try:
+                from app.embeddings import embed_text
+                query_embedding = asyncio.run(embed_text(search.query_text))
+            except Exception as exc:
+                logger.warning("Query embedding failed: %s", exc)
+        else:
+            keywords = _simple_keyword_extract(search.query_text)
+
+        search.extracted_keywords = keywords
+        search.extracted_classes = classes
+        if query_embedding:
+            search.query_embedding = query_embedding
+        db.flush()
+
+        # Step 2: search
+        results_data: list[tuple[PatentCorpus, float]] = []
+
+        if query_embedding:
+            # pgvector cosine similarity search
+            from sqlalchemy import select
+
+            stmt = (
+                select(PatentCorpus, PatentCorpus.embedding.cosine_distance(query_embedding).label("distance"))
+                .order_by("distance")
+                .limit(50)
+            )
+            rows = db.execute(stmt).all()
+            for corpus_row, distance in rows:
+                similarity = 1.0 - distance  # cosine distance → similarity
+                if similarity >= 0.5:
+                    results_data.append((corpus_row, similarity))
+        else:
+            # Keyword fallback: ILIKE on title/abstract
+            if keywords:
+                from sqlalchemy import or_
+
+                conditions = []
+                for kw in keywords[:5]:  # top 5 keywords
+                    conditions.append(PatentCorpus.title.ilike(f"%{kw}%"))
+                    conditions.append(PatentCorpus.abstract.ilike(f"%{kw}%"))
+                corpus_rows = (
+                    db.query(PatentCorpus)
+                    .filter(or_(*conditions))
+                    .limit(50)
+                    .all()
+                )
+                for i, cr in enumerate(corpus_rows):
+                    results_data.append((cr, 1.0 - i * 0.01))  # decreasing score
+
+        # Step 3: store results
+        # Deduplicate by family_id — keep first per family
+        seen_families: set[str] = set()
+        rank = 0
+        for corpus_row, similarity in results_data:
+            fam = corpus_row.family_id or ""
+            if fam and fam in seen_families:
+                continue
+            if fam:
+                seen_families.add(fam)
+            rank += 1
+            result = PriorArtResult(
+                firm_id=fid,
+                search_id=sid,
+                corpus_id=corpus_row.id,
+                similarity_score=round(similarity, 4),
+                title=corpus_row.title,
+                abstract=corpus_row.abstract,
+                applicants=corpus_row.applicants,
+                inventors=corpus_row.inventors,
+                ipc_classes=corpus_row.ipc_classes,
+                cpc_classes=corpus_row.cpc_classes,
+                filing_date=corpus_row.filing_date,
+                publication_date=corpus_row.publication_date,
+                priority_date=corpus_row.priority_date,
+                family_id=corpus_row.family_id,
+                url=_espacenet_url(corpus_row.publication_number),
+                rank=rank,
+            )
+            db.add(result)
+
+        search.result_count = rank
+
+        # Step 4: novelty risk summary
+        if ai_allowed and settings.openrouter_api_key and results_data:
+            try:
+                top_results = results_data[:10]
+                results_text = "\n".join(
+                    f"- {r[0].title} (applicant: {', '.join(r[0].applicants[:2])})"
+                    for r in top_results
+                )
+                prompt = (
+                    "You are a patent search assistant. Given the invention "
+                    "disclosure and the top prior-art results below, assess the "
+                    'novelty risk. Return JSON: {"risk": "low"|"moderate"|"high", '
+                    '"summary": "..."}.\n'
+                    "The summary must be in Turkish, max 200 words, and must NOT "
+                    "state a legal conclusion.\n"
+                    f"Disclosure: {search.query_text}\n"
+                    f"Results:\n{results_text}"
+                )
+                risk_output, _ = asyncio.run(generate(prompt))
+                try:
+                    parsed = json.loads(risk_output)
+                    search.novelty_risk = parsed.get("risk")
+                    search.risk_summary = parsed.get("summary")
+                except (json.JSONDecodeError, KeyError):
+                    pass
+            except Exception as exc:
+                logger.warning("Novelty risk assessment failed: %s", exc)
+
+        # Step 5: complete
+        search.status = "completed"
+        search.completed_at = datetime.now(UTC)
+        db.commit()
+
+    except Exception as exc:
+        db.rollback()
+        db.execute(_SET_FIRM_ID, {"fid": str(firm_id)})
+        search = db.get_one(PriorArtSearch, sid)
+        search.status = "failed"
+        search.error_message = str(exc)
+        search.completed_at = datetime.now(UTC)
+        db.commit()
+        raise
+    finally:
+        db.close()
+
+
+@procrastinate_app.task(queue="ai_draft", retry=2)
+def suggest_classifications(
+    file_id: str,
+    firm_id: str,
+    scheme: str,
+    text: str,
+    keep_rejected: bool,
+) -> None:
+    """Run CPC/IPC classification suggestion in the background (spec 034).
+
+    1. If keep_rejected=False, delete previously rejected suggestions.
+    2. Build a prompt with the invention text + scheme context.
+    3. Call OpenRouter (settings.openrouter_text_model).
+    4. Parse the LLM response into structured suggestions.
+    5. Normalise each code to canonical format.
+    6. Insert ClassificationSuggestion rows with status='pending'.
+    """
+    import asyncio
+    import json
+
+    from app.classification import normalise_classification_code
+
+    fid = uuid.UUID(firm_id)
+    pfid = uuid.UUID(file_id)
+    db = _get_worker_session(fid)
+    try:
+        if not keep_rejected:
+            db.query(ClassificationSuggestion).filter(
+                ClassificationSuggestion.file_id == pfid,
+                ClassificationSuggestion.firm_id == fid,
+                ClassificationSuggestion.status == "rejected",
+            ).delete(synchronize_session=False)
+            db.flush()
+
+        # Build prompt
+        scheme_instruction = {
+            "both": "Suggest both IPC and CPC classification codes.",
+            "ipc": "Suggest IPC classification codes only.",
+            "cpc": "Suggest CPC classification codes only.",
+        }.get(scheme, "Suggest both IPC and CPC classification codes.")
+
+        prompt = (
+            "You are a patent classification assistant. Analyse the following "
+            f"invention disclosure and suggest up to 5 candidate classification "
+            f"codes. {scheme_instruction}\n\n"
+            "For each code, provide:\n"
+            '- "code": the full classification symbol (e.g. "C07D 203/02")\n'
+            '- "title": a short human-readable title for the classification\n'
+            '- "reasoning": one sentence in Turkish explaining why this code applies\n'
+            '- "confidence": "high", "medium", or "low"\n'
+            '- "scheme": "ipc" or "cpc"\n\n'
+            "Return JSON: {\"suggestions\": [{\"code\": ..., \"title\": ..., "
+            "\"reasoning\": ..., \"confidence\": ..., \"scheme\": ...}]}\n"
+            "Do not invent classifications not supported by the text.\n\n"
+            f"Invention disclosure:\n{text}"
+        )
+
+        try:
+            text_output, _ = asyncio.run(generate(prompt))
+            parsed = json.loads(text_output)
+            raw_suggestions = parsed.get("suggestions", [])
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            logger.warning("Classification LLM response parse failed: %s", exc)
+            raw_suggestions = []
+        except Exception as exc:
+            logger.warning("Classification LLM call failed: %s", exc)
+            raise
+
+        for raw in raw_suggestions:
+            try:
+                code = normalise_classification_code(raw.get("code", ""))
+            except ValueError as exc:
+                logger.warning("Skipping invalid code %r: %s", raw.get("code"), exc)
+                continue
+
+            suggestion_scheme = raw.get("scheme", "").lower()
+            if scheme == "both":
+                if suggestion_scheme not in ("ipc", "cpc"):
+                    logger.warning("Skipping suggestion with invalid scheme: %r", suggestion_scheme)
+                    continue
+            elif scheme in ("ipc", "cpc"):
+                suggestion_scheme = scheme
+
+            confidence = raw.get("confidence", "low").lower()
+            if confidence not in ("high", "medium", "low"):
+                confidence = "low"
+
+            suggestion = ClassificationSuggestion(
+                firm_id=fid,
+                file_id=pfid,
+                scheme=suggestion_scheme,
+                code=code,
+                code_title=raw.get("title"),
+                reasoning=raw.get("reasoning"),
+                confidence=confidence,
+                status="pending",
+                model_used=settings.openrouter_text_model,
+            )
+            db.add(suggestion)
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

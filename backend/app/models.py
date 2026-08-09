@@ -1,10 +1,12 @@
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
@@ -12,9 +14,11 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from pgvector.sqlalchemy import Vector
 
 
 class Base(DeclarativeBase):
@@ -102,6 +106,14 @@ class PatentFile(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    # Accepted (human-reviewed) classification codes (spec 034).
+    # Populated when the attorney accepts a ClassificationSuggestion.
+    ipc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    cpc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
 
 
@@ -647,6 +659,186 @@ class EpatsChecklistItem(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class PatentCorpus(Base):
+    """Global TR patent corpus for prior-art search (spec 033).
+
+    NOT tenant-scoped — this is a shared index of ~148K TR patents from
+    Google BigQuery (ADR-0017), embedded with BGE-M3 (ADR-0018). Written
+    only by the corpus sync task; read by the prior-art search task.
+    No RLS — all firms query the same corpus.
+    """
+
+    __tablename__ = "patent_corpus"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    publication_number: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    country: Mapped[str] = mapped_column(String(10), nullable=False)
+    doc_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    kind: Mapped[str | None] = mapped_column(String(10))
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    title_localized: Mapped[str | None] = mapped_column(Text)
+    abstract: Mapped[str | None] = mapped_column(Text)
+    applicants: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    inventors: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    ipc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    cpc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    filing_date: Mapped[date | None] = mapped_column(Date)
+    publication_date: Mapped[date | None] = mapped_column(Date)
+    priority_date: Mapped[date | None] = mapped_column(Date)
+    family_id: Mapped[str | None] = mapped_column(String(50))
+    embedding: Mapped[Any] = mapped_column(Vector(1024), nullable=False)
+    embedded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    corpus_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class PriorArtSearch(Base):
+    """Prior-art search record (spec 033). Tenant-scoped via firm_id, RLS.
+
+    Created when a user submits an invention disclosure. The background
+    task embeds the query, runs pgvector similarity search against
+    patent_corpus, stores results in prior_art_results, and generates
+    a novelty risk summary via LLM.
+    """
+
+    __tablename__ = "prior_art_searches"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patent_files.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    query_text: Mapped[str] = mapped_column(Text, nullable=False)
+    query_embedding: Mapped[Any | None] = mapped_column(Vector(1024), nullable=True)
+    extracted_keywords: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    extracted_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="pending", server_default="pending"
+    )
+    result_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
+    novelty_risk: Mapped[str | None] = mapped_column(String(20))
+    risk_summary: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class PriorArtResult(Base):
+    """Individual prior-art search result (spec 033). Tenant-scoped, RLS.
+
+    Denormalized bibliographic data from patent_corpus for display without
+    a join. Includes similarity score and user relevance assessment.
+    """
+
+    __tablename__ = "prior_art_results"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    search_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("prior_art_searches.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    corpus_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("patent_corpus.id"), nullable=False
+    )
+    similarity_score: Mapped[float] = mapped_column(Float, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    abstract: Mapped[str | None] = mapped_column(Text)
+    applicants: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    inventors: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    ipc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    cpc_classes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    filing_date: Mapped[date | None] = mapped_column(Date)
+    publication_date: Mapped[date | None] = mapped_column(Date)
+    priority_date: Mapped[date | None] = mapped_column(Date)
+    family_id: Mapped[str | None] = mapped_column(String(50))
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    reviewed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    relevant: Mapped[bool | None] = mapped_column(Boolean)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ClassificationSuggestion(Base):
+    """CPC/IPC classification suggestion (spec 034). Tenant-scoped via
+    firm_id, RLS. Tracks LLM-suggested classification codes and their
+    review status (pending/accepted/rejected)."""
+
+    __tablename__ = "classification_suggestions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patent_files.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    scheme: Mapped[str] = mapped_column(String(10), nullable=False)
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    code_title: Mapped[str | None] = mapped_column(Text)
+    reasoning: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), default="pending", server_default="pending"
+    )
+    model_used: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+
+
 # Every table above except `firms` itself carries `firm_id` and is protected
 # by Postgres RLS -- see alembic/versions/0001_initial.py and
 # docs/adr/0004-tenant-isolation-row-level-security.md. Adding a new
@@ -671,4 +863,7 @@ TENANT_SCOPED_TABLES = (
     "annuity_payments",
     "epats_checklists",
     "epats_checklist_items",
+    "prior_art_searches",
+    "prior_art_results",
+    "classification_suggestions",
 )

@@ -28,11 +28,14 @@ import {
 import { subscribeWebSocket } from "../lib/ws";
 import type {
   AnnuityRecord,
+  ClassificationSuggestion,
   ClientAccount,
   DeadlineRecord,
   DraftRecord,
   EpatsChecklist,
+  FileClassification,
   FileDetail,
+  PriorArtSearchSummary,
   TemplateName,
 } from "../types";
 
@@ -135,6 +138,32 @@ export function FileDetailPage() {
     null,
   );
   const [fileForm, setFileForm] = useState({ filed_date: "" });
+  // Classification suggestions (spec 034): CPC/IPC code suggestion + review.
+  const [classification, setClassification] = useState<FileClassification>({
+    ipc_classes: [],
+    cpc_classes: [],
+  });
+  const [suggestions, setSuggestions] = useState<ClassificationSuggestion[]>(
+    [],
+  );
+  const [classificationError, setClassificationError] = useState<string | null>(
+    null,
+  );
+  const [showClassForm, setShowClassForm] = useState(false);
+  const [classLoading, setClassLoading] = useState(false);
+  const [classForm, setClassForm] = useState({
+    text_source: "file" as "file" | "document" | "override",
+    text_override: "",
+    keep_rejected: true,
+  });
+  // Prior-art searches (spec 033): semantic search against TR patent corpus.
+  const [priorArtSearches, setPriorArtSearches] = useState<
+    PriorArtSearchSummary[]
+  >([]);
+  const [priorArtError, setPriorArtError] = useState<string | null>(null);
+  const [showPriorArtForm, setShowPriorArtForm] = useState(false);
+  const [priorArtQuery, setPriorArtQuery] = useState("");
+  const [submittingPriorArt, setSubmittingPriorArt] = useState(false);
 
   const loadFile = useCallback(() => {
     if (!id) return;
@@ -165,12 +194,48 @@ export function FileDetailPage() {
       .catch(() => setChecklists([]));
   }, [id]);
 
+  const loadPriorArtSearches = useCallback(() => {
+    if (!id) return;
+    return apiClient
+      .get<PriorArtSearchSummary[]>(`/api/prior-art/searches?file_id=${id}`)
+      .then(setPriorArtSearches)
+      .catch(() => setPriorArtSearches([]));
+  }, [id]);
+
+  const loadClassification = useCallback(() => {
+    if (!id) return;
+    Promise.all([
+      apiClient.get<FileClassification>(`/api/files/${id}/classification`),
+      apiClient.get<ClassificationSuggestion[]>(
+        `/api/files/${id}/classification/suggestions`,
+      ),
+    ])
+      .then(([cls, sugg]) => {
+        setClassification(cls);
+        setSuggestions(sugg);
+      })
+      .catch(() => {
+        setClassification({ ipc_classes: [], cpc_classes: [] });
+        setSuggestions([]);
+      });
+  }, [id]);
+
   useEffect(() => {
     setLoading(true);
-    Promise.all([loadFile(), loadDrafts(), loadChecklists()]).finally(() =>
-      setLoading(false),
-    );
-  }, [loadFile, loadDrafts, loadChecklists]);
+    Promise.all([
+      loadFile(),
+      loadDrafts(),
+      loadChecklists(),
+      loadPriorArtSearches(),
+      loadClassification(),
+    ]).finally(() => setLoading(false));
+  }, [
+    loadFile,
+    loadDrafts,
+    loadChecklists,
+    loadPriorArtSearches,
+    loadClassification,
+  ]);
 
   // Annuities are fetched after the file loads, so we only fetch for patents.
   useEffect(() => {
@@ -497,6 +562,64 @@ export function FileDetailPage() {
       loadChecklists();
     } catch {
       setChecklistError("İşlem iptal edilemedi.");
+    }
+  }
+
+  async function handleSuggestClassification() {
+    if (!id) return;
+    setClassLoading(true);
+    setClassificationError(null);
+    try {
+      await apiClient.post(`/api/files/${id}/classification/suggest`, {
+        scheme: "both",
+        text_source: classForm.text_source,
+        text_override:
+          classForm.text_source === "override" ? classForm.text_override : null,
+        keep_rejected: classForm.keep_rejected,
+      });
+      setShowClassForm(false);
+      // Poll for suggestions to appear
+      setTimeout(() => loadClassification(), 2000);
+    } catch {
+      setClassificationError(
+        "Öneri alınamadı. OpenRouter API anahtarı gerekli olabilir.",
+      );
+    } finally {
+      setClassLoading(false);
+    }
+  }
+
+  async function handleReviewSuggestion(
+    suggestionId: string,
+    newStatus: "accepted" | "rejected",
+  ) {
+    setClassificationError(null);
+    try {
+      await apiClient.patch(`/api/classification-suggestions/${suggestionId}`, {
+        status: newStatus,
+      });
+      loadClassification();
+    } catch {
+      setClassificationError("Öneri güncellenemedi.");
+    }
+  }
+
+  async function handleCreatePriorArtSearch() {
+    if (!id || priorArtQuery.trim().length < 50) return;
+    setSubmittingPriorArt(true);
+    setPriorArtError(null);
+    try {
+      await apiClient.post("/api/prior-art/searches", {
+        query_text: priorArtQuery,
+        file_id: id,
+      });
+      setShowPriorArtForm(false);
+      setPriorArtQuery("");
+      loadPriorArtSearches();
+    } catch {
+      setPriorArtError("Arama oluşturulamadı. Metin en az 50 karakter olmalı.");
+    } finally {
+      setSubmittingPriorArt(false);
     }
   }
 
@@ -1036,6 +1159,11 @@ export function FileDetailPage() {
             <button
               type="button"
               onClick={() => setShowChecklistForm((v) => !v)}
+              aria-label={
+                showChecklistForm
+                  ? "İşlem formunu kapat"
+                  : "Yeni EPATS işlemi ekle"
+              }
               className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
             >
               {showChecklistForm ? "Vazgeç" : "Yeni işlem"}
@@ -1220,6 +1348,319 @@ export function FileDetailPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </section>
+
+        {/* Classification suggestions (spec 034) */}
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-ink">Sınıflandırma</h2>
+            <button
+              type="button"
+              onClick={() => setShowClassForm((v) => !v)}
+              aria-label={
+                showClassForm
+                  ? "Sınıflandırma formunu kapat"
+                  : "Sınıflandırma önerisi al"
+              }
+              className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+            >
+              {showClassForm ? "Vazgeç" : "Öneri al"}
+            </button>
+          </div>
+
+          {/* Accepted codes */}
+          <div className="mb-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-muted">IPC:</span>
+              {classification.ipc_classes.length === 0 ? (
+                <span className="text-xs text-muted">—</span>
+              ) : (
+                classification.ipc_classes.map((c) => (
+                  <span
+                    key={c}
+                    className="rounded-lg bg-accent/10 px-2 py-0.5 text-xs text-accent"
+                  >
+                    {c}
+                  </span>
+                ))
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-muted">CPC:</span>
+              {classification.cpc_classes.length === 0 ? (
+                <span className="text-xs text-muted">—</span>
+              ) : (
+                classification.cpc_classes.map((c) => (
+                  <span
+                    key={c}
+                    className="rounded-lg bg-accent/10 px-2 py-0.5 text-xs text-accent"
+                  >
+                    {c}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+
+          {classificationError && (
+            <p className="mb-3 text-sm text-danger">{classificationError}</p>
+          )}
+
+          {showClassForm && (
+            <div className="mb-4 space-y-2 rounded-[14px] border border-line bg-base p-3">
+              <label className="block text-sm text-ink">
+                Metin kaynağı
+                <select
+                  value={classForm.text_source}
+                  onChange={(e) =>
+                    setClassForm((p) => ({
+                      ...p,
+                      text_source: e.target.value as
+                        | "file"
+                        | "document"
+                        | "override",
+                    }))
+                  }
+                  className="mt-1 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm"
+                >
+                  <option value="file">Dosya başlığı + özet</option>
+                  <option value="document">Yüklenen belge</option>
+                  <option value="override">Manuel metin</option>
+                </select>
+              </label>
+              {classForm.text_source === "override" && (
+                <label className="block text-sm text-ink">
+                  Buluş metni
+                  <textarea
+                    value={classForm.text_override}
+                    onChange={(e) =>
+                      setClassForm((p) => ({
+                        ...p,
+                        text_override: e.target.value,
+                      }))
+                    }
+                    rows={4}
+                    placeholder="Buluş açıklamasını buraya yapıştırın..."
+                    className="mt-1 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm"
+                  />
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={classForm.keep_rejected}
+                  onChange={(e) =>
+                    setClassForm((p) => ({
+                      ...p,
+                      keep_rejected: e.target.checked,
+                    }))
+                  }
+                />
+                Reddedilen önerileri koru
+              </label>
+              <button
+                type="button"
+                onClick={handleSuggestClassification}
+                disabled={classLoading}
+                aria-label="Sınıflandırma önerisi iste"
+                className="rounded-[14px] bg-accent px-4 py-2 text-sm text-white disabled:opacity-50"
+              >
+                {classLoading ? "Gönderiliyor..." : "Öner"}
+              </button>
+            </div>
+          )}
+
+          {/* Suggestion list */}
+          {suggestions.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium text-ink">Öneriler</h3>
+              {suggestions.map((s) => (
+                <div
+                  key={s.id}
+                  className={`rounded-[14px] border p-3 ${
+                    s.status === "rejected"
+                      ? "border-line bg-base opacity-60"
+                      : "border-line bg-base"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-medium text-ink">
+                          {s.code}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            s.confidence === "high"
+                              ? "bg-green-100 text-green-700"
+                              : s.confidence === "medium"
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-red-100 text-red-700"
+                          }`}
+                          title="Bu güven skoru LLM'nin kendi değerlendirmesidir, kalibre edilmiş bir olasılık değildir."
+                        >
+                          {s.confidence === "high"
+                            ? "yüksek"
+                            : s.confidence === "medium"
+                              ? "orta"
+                              : "düşük"}
+                        </span>
+                        <span className="text-[10px] uppercase text-muted">
+                          {s.scheme}
+                        </span>
+                        {s.status !== "pending" && (
+                          <span className="text-[10px] text-muted">
+                            {s.status === "accepted"
+                              ? "kabul edildi"
+                              : "reddedildi"}
+                          </span>
+                        )}
+                      </div>
+                      {s.code_title && (
+                        <p className="mt-0.5 text-xs text-muted">
+                          {s.code_title}
+                        </p>
+                      )}
+                      {s.reasoning && (
+                        <p className="mt-1 text-xs text-ink">{s.reasoning}</p>
+                      )}
+                    </div>
+                    {s.status === "pending" && (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleReviewSuggestion(s.id, "accepted")
+                          }
+                          aria-label="Öneriyi kabul et"
+                          className="rounded-lg bg-green-600 px-2 py-1 text-xs text-white hover:bg-green-700"
+                        >
+                          Kabul
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleReviewSuggestion(s.id, "rejected")
+                          }
+                          aria-label="Öneriyi reddet"
+                          className="rounded-lg border border-line px-2 py-1 text-xs text-muted hover:bg-base"
+                        >
+                          Reddet
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Prior-art searches (spec 033) */}
+        <section className="rounded-[22px] border border-line bg-card p-4 shadow-sm">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-ink">
+              Önceki teknik araştırması
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowPriorArtForm(!showPriorArtForm)}
+              className="rounded-[14px] border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent/5"
+            >
+              {showPriorArtForm ? "İptal" : "Yeni araştırma"}
+            </button>
+          </div>
+
+          {showPriorArtForm && (
+            <div className="mb-4 space-y-3">
+              <textarea
+                value={priorArtQuery}
+                onChange={(e) => setPriorArtQuery(e.target.value)}
+                placeholder="Buluş açıklamasını buraya yapıştırın (en az 50 karakter)..."
+                rows={5}
+                className="w-full rounded-xl border border-line bg-card p-3 text-sm text-ink focus:border-accent focus:outline-none"
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleCreatePriorArtSearch}
+                  disabled={
+                    submittingPriorArt || priorArtQuery.trim().length < 50
+                  }
+                  className="rounded-xl bg-accent px-4 py-2 text-sm text-white hover:bg-accent/90 disabled:opacity-60"
+                >
+                  {submittingPriorArt ? "Gönderiliyor..." : "Ara"}
+                </button>
+                <span className="text-xs text-muted">
+                  {priorArtQuery.trim().length}/50 karakter
+                </span>
+              </div>
+              {priorArtError && (
+                <p className="text-sm text-danger">{priorArtError}</p>
+              )}
+            </div>
+          )}
+
+          {priorArtSearches.length === 0 ? (
+            <p className="text-sm text-muted">
+              Henüz önceki teknik araması yok.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {priorArtSearches.map((s) => (
+                <Link
+                  key={s.id}
+                  to={`/prior-art/${s.id}`}
+                  className="block rounded-xl border border-line p-3 hover:border-accent/40 hover:bg-accent/5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm text-ink">
+                      {s.query_text.slice(0, 80)}
+                      {s.query_text.length > 80 ? "..." : ""}
+                    </span>
+                    <StatusTag
+                      variant={
+                        s.status === "completed"
+                          ? "green"
+                          : s.status === "failed"
+                            ? "red"
+                            : "bronze"
+                      }
+                    >
+                      {s.status === "completed"
+                        ? "Tamamlandı"
+                        : s.status === "failed"
+                          ? "Başarısız"
+                          : "Bekliyor"}
+                    </StatusTag>
+                  </div>
+                  <div className="mt-1 flex items-center gap-3 text-xs text-muted">
+                    <span>{formatDate(s.created_at)}</span>
+                    {s.status === "completed" && (
+                      <span>{s.result_count} sonuç</span>
+                    )}
+                    {s.novelty_risk && (
+                      <span
+                        className={
+                          s.novelty_risk === "high"
+                            ? "text-danger"
+                            : s.novelty_risk === "moderate"
+                              ? "text-amber-600"
+                              : "text-green-600"
+                        }
+                      >
+                        {s.novelty_risk === "high"
+                          ? "Yüksek risk"
+                          : s.novelty_risk === "moderate"
+                            ? "Orta risk"
+                            : "Düşük risk"}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              ))}
             </div>
           )}
         </section>

@@ -13,9 +13,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import Deadline, Firm, PatentFile, User
-from app.security import CLIENT_ROLE, create_access_token, hash_password
-from tests.conftest import requires_disposable_db, wipe_all
+from app.models import Deadline, PatentFile, User
+from app.security import CLIENT_ROLE, hash_password
+from tests.conftest import requires_disposable_db
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
@@ -25,30 +26,19 @@ pytestmark = requires_disposable_db
 TODAY = datetime.now(UTC).date()
 
 
-
-
-@pytest.fixture(autouse=True)
-def _clean_db(admin_engine):
-    wipe_all(admin_engine)
-    yield
-    wipe_all(admin_engine)
 def _seed(admin_engine):
     """Firm A: staff + client + two files. Firm B: staff + one file."""
-    session = Session(admin_engine, expire_on_commit=False)
-    firm_a = Firm(name="Firm A")
-    firm_b = Firm(name="Firm B")
-    session.add_all([firm_a, firm_b])
-    session.flush()
+    firm_a, staff_a = seed_firm(admin_engine, "Firm A")
+    firm_b, staff_b = seed_firm(admin_engine, "Firm B")
 
-    staff_a = User(firm_id=firm_a.id, email="staff@a.com", password_hash=hash_password("test123456"))
+    session = Session(admin_engine, expire_on_commit=False)
     client_a = User(
         firm_id=firm_a.id,
         email="client@a.com",
         password_hash=hash_password("test123456"),
         role=CLIENT_ROLE,
     )
-    staff_b = User(firm_id=firm_b.id, email="staff@b.com", password_hash=hash_password("test123456"))
-    session.add_all([staff_a, client_a, staff_b])
+    session.add(client_a)
 
     file_a1 = PatentFile(firm_id=firm_a.id, application_no="2024/A0001", title="A1")
     file_a2 = PatentFile(firm_id=firm_a.id, application_no="2024/A0002", title="A2")
@@ -60,10 +50,6 @@ def _seed(admin_engine):
     return firm_a, staff_a, client_a, file_a1, file_a2, firm_b, staff_b, file_b1
 
 
-def _auth(user, firm):
-    return {"Authorization": f"Bearer {create_access_token(user_id=user.id, firm_id=firm.id)}"}
-
-
 def _count_deadlines(admin_engine):
     with Session(admin_engine) as s:
         return s.execute(text("SELECT count(*) FROM deadlines")).scalar_one()
@@ -71,7 +57,7 @@ def _count_deadlines(admin_engine):
 
 def test_create_then_visible_in_file_and_list(client, admin_engine):
     firm_a, staff_a, _, file_a1, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
 
     resp = client.post(
         f"/files/{file_a1.id}/deadlines",
@@ -93,7 +79,7 @@ def test_create_then_visible_in_file_and_list(client, admin_engine):
 
 def test_update_changes_fields_and_preserves_unset(client, admin_engine):
     firm_a, staff_a, _, file_a1, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
 
     created = client.post(
         f"/files/{file_a1.id}/deadlines",
@@ -117,7 +103,7 @@ def test_update_changes_fields_and_preserves_unset(client, admin_engine):
 
 def test_invalid_status_on_create_returns_422_and_creates_nothing(client, admin_engine):
     firm_a, staff_a, _, file_a1, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
 
     before = _count_deadlines(admin_engine)
     resp = client.post(
@@ -131,7 +117,7 @@ def test_invalid_status_on_create_returns_422_and_creates_nothing(client, admin_
 
 def test_invalid_status_on_update_returns_422(client, admin_engine):
     firm_a, staff_a, _, file_a1, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     created = client.post(
         f"/files/{file_a1.id}/deadlines",
         headers=headers,
@@ -148,7 +134,7 @@ def test_patch_ignores_file_id_and_firm_id_in_body(client, admin_engine):
     """There is no such field on DeadlineUpdate, so sending them must not move
     the deadline to another file or firm."""
     firm_a, staff_a, _, file_a1, file_a2, _, _, _ = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
     created = client.post(
         f"/files/{file_a1.id}/deadlines",
         headers=headers,
@@ -170,7 +156,7 @@ def test_patch_ignores_file_id_and_firm_id_in_body(client, admin_engine):
 
 def test_cross_firm_file_id_is_404(client, admin_engine):
     firm_a, staff_a, _, _, _, firm_b, _, file_b1 = _seed(admin_engine)
-    headers = _auth(staff_a, firm_a)
+    headers = auth_headers(staff_a, firm_a)
 
     resp = client.post(
         f"/files/{file_b1.id}/deadlines",
@@ -183,7 +169,7 @@ def test_cross_firm_file_id_is_404(client, admin_engine):
 def test_cross_firm_deadline_id_is_404(client, admin_engine):
     firm_a, staff_a, _, file_a1, _, firm_b, staff_b, file_b1 = _seed(admin_engine)
     # Firm B creates a deadline on its own file.
-    b_headers = _auth(staff_b, firm_b)
+    b_headers = auth_headers(staff_b, firm_b)
     b_deadline = client.post(
         f"/files/{file_b1.id}/deadlines",
         headers=b_headers,
@@ -191,7 +177,7 @@ def test_cross_firm_deadline_id_is_404(client, admin_engine):
     ).json()
 
     # Firm A tries to patch it -> 404 (RLS hides it).
-    a_headers = _auth(staff_a, firm_a)
+    a_headers = auth_headers(staff_a, firm_a)
     resp = client.patch(
         f"/deadlines/{b_deadline['id']}", headers=a_headers, json={"status": "completed"}
     )
@@ -200,7 +186,7 @@ def test_cross_firm_deadline_id_is_404(client, admin_engine):
 
 def test_client_cannot_create(client, admin_engine):
     firm_a, _, client_a, file_a1, _, _, _, _ = _seed(admin_engine)
-    headers = _auth(client_a, firm_a)
+    headers = auth_headers(client_a, firm_a)
 
     resp = client.post(
         f"/files/{file_a1.id}/deadlines",
@@ -212,14 +198,14 @@ def test_client_cannot_create(client, admin_engine):
 
 def test_client_cannot_edit_existing(client, admin_engine):
     firm_a, staff_a, client_a, file_a1, _, _, _, _ = _seed(admin_engine)
-    staff_headers = _auth(staff_a, firm_a)
+    staff_headers = auth_headers(staff_a, firm_a)
     created = client.post(
         f"/files/{file_a1.id}/deadlines",
         headers=staff_headers,
         json={"deadline_type": "x", "due_date": "2026-12-31"},
     ).json()
 
-    client_headers = _auth(client_a, firm_a)
+    client_headers = auth_headers(client_a, firm_a)
     resp = client.patch(
         f"/deadlines/{created['id']}", headers=client_headers, json={"status": "completed"}
     )
@@ -232,7 +218,7 @@ def test_manual_deadline_visible_to_client_in_portal(client, admin_engine):
     writes are."""
     firm_a, staff_a, client_a, file_a1, _, _, _, _ = _seed(admin_engine)
     # Attach the client to the file so the portal shows it.
-    staff_headers = _auth(staff_a, firm_a)
+    staff_headers = auth_headers(staff_a, firm_a)
     client.patch(
         f"/files/{file_a1.id}/client", headers=staff_headers, json={"client_user_id": str(client_a.id)}
     )
@@ -242,6 +228,6 @@ def test_manual_deadline_visible_to_client_in_portal(client, admin_engine):
         json={"deadline_type": "Yenileme", "due_date": "2026-12-31"},
     ).json()
 
-    client_headers = _auth(client_a, firm_a)
+    client_headers = auth_headers(client_a, firm_a)
     portal = client.get("/portal/files", headers=client_headers).json()
     assert any(d["id"] == created["id"] for f in portal for d in f["deadlines"])
