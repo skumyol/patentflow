@@ -53,8 +53,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (response.status === 401) {
     clearToken();
-    if (window.location.pathname !== "/login") {
-      window.location.href = "/login";
+    if (window.location.pathname !== "/app/login") {
+      window.location.href = "/app/login";
     }
     throw new Error("Unauthorized");
   }
