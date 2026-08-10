@@ -9,13 +9,12 @@ import uuid
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models import AuditEvent, ClaimComparison, ClaimComparisonElement, Document
 from tests.conftest import requires_disposable_db
-from tests.integration.conftest import auth_headers, seed_firm, seed_file
+from tests.integration.conftest import auth_headers, seed_file, seed_firm
 
 pytestmark = requires_disposable_db
 

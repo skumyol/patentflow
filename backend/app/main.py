@@ -8,6 +8,7 @@ WebSocket clients (spec 007).
 import asyncio
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import jwt
@@ -17,12 +18,12 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.settings import settings
-from app.routers.audit import router as audit_router
 from app.routers.analytics import router as analytics_router
 from app.routers.annuities import router as annuities_router
+from app.routers.audit import router as audit_router
 from app.routers.auth import router as auth_router
-from app.routers.classification import router as classification_router
 from app.routers.claim_comparison import router as claim_comparison_router
+from app.routers.classification import router as classification_router
 from app.routers.deadline_rules import router as deadline_rules_router
 from app.routers.deadlines import router as deadlines_router
 from app.routers.drafts import router as drafts_router
@@ -45,12 +46,19 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    listener_task = asyncio.create_task(_listen_pg_notifications())
+    # In test mode, open Procrastinate for job deferral but skip the PG
+    # notification listener — it holds a connection that conflicts with
+    # the test fixture's wipe between tests (deadlocks, FK violations).
+    is_testing = os.environ.get("PATENTFLOW_TESTING") == "1"
+    listener_task = None
     procrastinate_app.open()
+    if not is_testing:
+        listener_task = asyncio.create_task(_listen_pg_notifications())
     try:
         yield
     finally:
-        listener_task.cancel()
+        if listener_task:
+            listener_task.cancel()
         procrastinate_app.close()
 
 

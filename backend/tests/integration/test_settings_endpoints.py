@@ -16,9 +16,10 @@ from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.email import decrypt_smtp_password
-from app.models import Firm, FirmSmtpSettings, FirmSmsSettings
+from app.models import Firm, FirmSmtpSettings, FirmSmsSettings, User
+from app.security import hash_password
 from tests.conftest import requires_disposable_db
-from tests.integration.conftest import auth_headers, seed_client_user, seed_firm
+from tests.integration.conftest import auth_headers, seed_firm
 
 pytestmark = requires_disposable_db
 
@@ -39,6 +40,34 @@ _SMS_PAYLOAD = {
     "api_hash": "test-api-hash",
     "sender_id": "TESTSNDR",
 }
+
+
+def _seed_firm_with_client(admin_engine, firm_name, client_email):
+    """Create a firm with both a staff and a client user in one session.
+
+    Avoids the flaky FK violation that happens when seed_client_user
+    opens a separate session from seed_firm — the Procrastinate listener
+    can interfere between the two transactions.
+    """
+    session = Session(admin_engine, expire_on_commit=False)
+    firm = Firm(name=firm_name)
+    session.add(firm)
+    session.flush()
+    staff = User(
+        firm_id=firm.id,
+        email=f"staff@{firm_name.lower().replace(' ', '')}.com",
+        password_hash=hash_password("test123456"),
+    )
+    client = User(
+        firm_id=firm.id,
+        email=client_email,
+        password_hash=hash_password("test123456"),
+        role="client",
+    )
+    session.add_all([staff, client])
+    session.commit()
+    session.close()
+    return firm, staff, client
 
 
 @pytest.fixture(autouse=True)
@@ -167,8 +196,9 @@ class TestSmtpSettings:
         assert rows[0].smtp_host == "smtp.newhost.com"
 
     def test_endpoints_require_staff(self, client, admin_engine):
-        firm, staff = seed_firm(admin_engine, "Staff Gate SMTP Firm")
-        client_user = seed_client_user(admin_engine, firm.id, "client@smtpgate.com")
+        firm, _, client_user = _seed_firm_with_client(
+            admin_engine, "Staff Gate SMTP Firm", "client@smtpgate.com"
+        )
         headers = auth_headers(client_user, firm)
 
         assert client.put("/settings/smtp", headers=headers, json=_SMTP_PAYLOAD).status_code == 403
@@ -270,8 +300,9 @@ class TestSmsSettings:
         assert rows[0].sender_id == "NEWSENDR"
 
     def test_endpoints_require_staff(self, client, admin_engine):
-        firm, staff = seed_firm(admin_engine, "Staff Gate SMS Firm")
-        client_user = seed_client_user(admin_engine, firm.id, "client@smsgate.com")
+        firm, _, client_user = _seed_firm_with_client(
+            admin_engine, "Staff Gate SMS Firm", "client@smsgate.com"
+        )
         headers = auth_headers(client_user, firm)
 
         assert client.put("/settings/sms", headers=headers, json=_SMS_PAYLOAD).status_code == 403
@@ -379,8 +410,9 @@ class TestReminderSettings:
         assert row.reminder_days is None
 
     def test_endpoints_require_staff(self, client, admin_engine):
-        firm, staff = seed_firm(admin_engine, "Reminder Staff Gate Firm")
-        client_user = seed_client_user(admin_engine, firm.id, "client@remindergate.com")
+        firm, _, client_user = _seed_firm_with_client(
+            admin_engine, "Reminder Staff Gate Firm", "client@remindergate.com"
+        )
         headers = auth_headers(client_user, firm)
 
         assert client.get("/settings/reminders", headers=headers).status_code == 403

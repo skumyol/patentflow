@@ -4,6 +4,11 @@ import os
 import sys
 from pathlib import Path
 
+# Signal to app.main that we're in test mode — skip the Procrastinate listener
+# and PG notification listener that hold database connections and conflict
+# with the test fixture's wipe between tests.
+os.environ.setdefault("PATENTFLOW_TESTING", "1")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
