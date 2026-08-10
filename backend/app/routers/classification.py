@@ -18,10 +18,10 @@ from app.core.database import get_db
 from app.core.settings import settings
 from app.models import ClassificationSuggestion, Document, PatentFile
 from app.schemas import (
-    ClassificationSuggestRequest,
-    ClassificationSuggestResponse,
     ClassificationSuggestionOut,
     ClassificationSuggestionReview,
+    ClassificationSuggestRequest,
+    ClassificationSuggestResponse,
     FileClassificationOut,
 )
 from app.security import CurrentUser, require_staff

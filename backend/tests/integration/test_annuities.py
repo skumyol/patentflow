@@ -4,14 +4,13 @@ Tests annuity computation from filing_date, fee schedule lookup, payment
 recording, RLS isolation, and auth gating.
 """
 
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models import (
-    AnnuityPayment,
     AuditEvent,
     FeeScheduleEntry,
     Firm,

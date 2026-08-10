@@ -160,6 +160,5 @@ class TestGenerateICS:
         ])
         # The SUMMARY line should contain a fold (CRLF + space)
         lines = ics.split("\r\n")
-        summary_lines = [l for l in lines if "SUMMARY" in l or l.startswith(" ")]
         # At least one continuation line (starts with space)
-        assert any(l.startswith(" ") for l in lines)
+        assert any(line.startswith(" ") for line in lines)

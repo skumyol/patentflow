@@ -15,8 +15,6 @@ using the superuser role, would not have.
 
 import uuid
 
-import pytest
-
 from tests.conftest import requires_disposable_db
 
 # This module wipes every tenant table -- see the guard in tests/conftest.py.

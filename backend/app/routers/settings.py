@@ -265,7 +265,7 @@ def put_reminder_settings(
 
     firm = db.get_one(Firm, current_user.firm_id)
     firm.reminder_days = ",".join(str(d) for d in sorted(req.reminder_days, reverse=True))
-    firm.sms_reminder_levels = ",".join(str(l) for l in req.sms_reminder_levels)
+    firm.sms_reminder_levels = ",".join(str(level) for level in req.sms_reminder_levels)
     db.commit()
 
     return ReminderSettingsOut(

@@ -9,7 +9,6 @@ files, and a second firm to assert cross-firm isolation.
 import uuid
 from datetime import UTC, datetime
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

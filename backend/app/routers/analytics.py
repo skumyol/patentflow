@@ -8,14 +8,14 @@ through the RLS-scoped session.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import AnnuityPayment, Deadline, FeeScheduleEntry, PatentFile
+from app.models import AnnuityPayment, Deadline, PatentFile
 from app.routers.annuities import (
     _ANNUNITY_END_YEAR,
     _ANNUNITY_START_YEAR,

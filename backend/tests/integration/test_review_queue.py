@@ -9,7 +9,6 @@ seeded a single firm would pass whether or not the policy applied.
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models import AuditEvent, Deadline, DeadlineRuleConfig, Firm, PatentFile, User

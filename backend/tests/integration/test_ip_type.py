@@ -4,7 +4,6 @@ Tests the full stack: create file with ip_type, filter by ip_type, update
 ip_type, CSV import with ip_type, and ETEBS _find_or_create_file mapping.
 """
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

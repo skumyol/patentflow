@@ -6,7 +6,6 @@ deadline_risk distribution, annuity_exposure, RLS isolation, and auth.
 
 from datetime import date
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Deadline, FeeScheduleEntry
@@ -15,8 +14,8 @@ from tests.conftest import requires_disposable_db
 from tests.integration.conftest import (
     auth_headers,
     seed_client_user,
-    seed_firm,
     seed_file,
+    seed_firm,
 )
 
 pytestmark = requires_disposable_db
@@ -138,7 +137,8 @@ def test_deadline_risk_due_within_7_days(admin_engine, client):
     """Seed a deadline due in 3 days; verify due_within_7_days."""
     firm, staff = _seed(admin_engine)
     file_id = _seed_file(admin_engine, firm.id, "P1", date(2020, 1, 1), "patent")
-    from datetime import date as d, timedelta
+    from datetime import date as d
+    from datetime import timedelta
     due = d.today() + timedelta(days=3)
     session = Session(admin_engine, expire_on_commit=False)
     session.add(Deadline(

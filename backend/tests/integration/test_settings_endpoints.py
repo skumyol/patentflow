@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.settings import settings
 from app.email import decrypt_smtp_password
-from app.models import Firm, FirmSmtpSettings, FirmSmsSettings, User
+from app.models import Firm, User
 from app.security import hash_password
 from tests.conftest import requires_disposable_db
 from tests.integration.conftest import auth_headers, seed_firm

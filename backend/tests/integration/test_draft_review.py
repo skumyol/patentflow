@@ -7,7 +7,6 @@ Procrastinate task) so the tests don't depend on a running worker.
 
 import uuid
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

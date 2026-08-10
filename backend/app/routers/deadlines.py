@@ -15,7 +15,8 @@ from datetime import UTC, date, datetime
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, text as sql_text
+from sqlalchemy import func
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 from app.audit import record_audit

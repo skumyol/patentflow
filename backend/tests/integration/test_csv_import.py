@@ -5,7 +5,6 @@ they live here. The pure parser/validator is covered by tests/unit/
 test_csv_import.py.
 """
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

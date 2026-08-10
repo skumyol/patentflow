@@ -7,12 +7,11 @@ it; (2) a client session sees zero rows at the DB level (the ADR-0007
 staff-only policy clause), not just a 403 from the route.
 """
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import engine as rls_engine
-from app.models import Firm, PatentFile, User
+from app.models import PatentFile, User
 from app.security import CLIENT_ROLE, hash_password
 from tests.conftest import requires_disposable_db
 from tests.integration.conftest import auth_headers, seed_firm

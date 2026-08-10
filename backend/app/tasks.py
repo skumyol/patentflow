@@ -1073,7 +1073,7 @@ def _simple_keyword_extract(text: str, top_n: int = 10) -> list[str]:
         "by", "is", "are", "was", "were", "be", "been", "being",
         "have", "has", "had", "do", "does", "did", "will", "would",
         "could", "should", "may", "might", "shall", "can",
-        "bu", "şu", "o", "ben", "sen", "biz", "siz", "onlar",
+        "şu", "o", "ben", "sen", "biz", "siz", "onlar",
         "benim", "senin", "bizim", "sizin", "onların",
         "de", "da", "ki", "mi", "mı", "mu", "mü",
     }
@@ -1184,7 +1184,6 @@ def run_prior_art_search(search_id: str, firm_id: str) -> None:
     import asyncio
     import json
 
-    from pgvector.sqlalchemy import Vector
 
     fid = uuid.UUID(firm_id)
     sid = uuid.UUID(search_id)

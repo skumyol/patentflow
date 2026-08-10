@@ -6,14 +6,18 @@ recording, cancellation, RLS isolation, and auth gating.
 
 from datetime import date
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models import AuditEvent
-from app.security import create_access_token, hash_password
+from app.security import create_access_token
 from tests.conftest import requires_disposable_db
-from tests.integration.conftest import auth_headers, seed_client_user, seed_firm, seed_file
+from tests.integration.conftest import (
+    auth_headers,
+    seed_client_user,
+    seed_file,
+    seed_firm,
+)
 
 pytestmark = requires_disposable_db
 

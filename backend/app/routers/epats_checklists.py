@@ -20,7 +20,6 @@ from app.models import EpatsChecklist, EpatsChecklistItem, PatentFile
 from app.schemas import (
     ChecklistCreate,
     ChecklistFile,
-    ChecklistItemOut,
     ChecklistItemToggle,
     ChecklistOut,
 )

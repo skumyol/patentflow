@@ -7,7 +7,6 @@ the edge cases (no drafts, closed deadlines) are handled.
 
 from datetime import date, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models import AIDraft, Deadline, Firm, PatentFile, User

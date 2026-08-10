@@ -454,11 +454,20 @@ def test_rls_isolation(admin_engine, client):
     """Firm A cannot see Firm B's comparisons."""
     firm_a, staff_a, file_a, doc_a = _seed(admin_engine, "Firm A")
     firm_b, staff_b, file_b, doc_b = _seed(admin_engine, "Firm B")
+    headers_a = auth_headers(staff_a, firm_a)
     headers_b = auth_headers(staff_b, firm_b)
 
     comparison = _seed_completed_comparison(
         admin_engine, firm_a.id, staff_a.id, file_a.id, doc_a.id
     )
+
+    # Positive control: without this, an endpoint that 404s for everyone
+    # would pass the isolation assertion below.
+    r = client.get(
+        f"/api/claim-comparisons/{comparison.id}",
+        headers=headers_a,
+    )
+    assert r.status_code == 200
 
     # Firm B cannot see Firm A's comparison
     r = client.get(

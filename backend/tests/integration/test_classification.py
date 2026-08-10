@@ -7,12 +7,11 @@ auth gating, and audit events. All LLM calls are mocked.
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from sqlalchemy import text
 
 from app.models import AuditEvent, ClassificationSuggestion
 from tests.conftest import requires_disposable_db
-from tests.integration.conftest import auth_headers, seed_firm, seed_file
+from tests.integration.conftest import auth_headers, seed_file, seed_firm
 
 pytestmark = requires_disposable_db
 
@@ -100,7 +99,6 @@ def test_list_suggestions_filtered_by_status(admin_engine, client):
 
     # Create suggestions directly
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -133,7 +131,6 @@ def test_list_suggestions_all(admin_engine, client):
     headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -160,7 +157,6 @@ def test_accept_adds_code_to_patent_file(admin_engine, client):
     headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -194,7 +190,6 @@ def test_reject_does_not_modify_patent_file(admin_engine, client):
     headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -225,7 +220,6 @@ def test_accept_deduplicates_codes(admin_engine, client):
     headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -258,7 +252,6 @@ def test_rls_isolation(admin_engine, client):
     headers_b = auth_headers(staff_b, firm_b)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     # Create suggestion in firm B
     session = Session(admin_engine)
@@ -267,6 +260,15 @@ def test_rls_isolation(admin_engine, client):
     session.add(s)
     session.commit()
     session.close()
+
+    # Positive control: firm B sees its own suggestion. Without this, an
+    # endpoint that 404s for everyone would pass the assertion below.
+    r = client.get(
+        f"/api/files/{file_b.id}/classification/suggestions",
+        headers=headers_b,
+    )
+    assert r.status_code == 200
+    assert len(r.json()) == 1
 
     # Firm A tries to list suggestions for firm B's file
     r = client.get(
@@ -307,7 +309,6 @@ def test_audit_event_on_suggest(admin_engine, client):
         )
 
     from sqlalchemy.orm import Session
-    from app.models import AuditEvent
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -322,7 +323,6 @@ def test_audit_event_on_review(admin_engine, client):
     headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -352,7 +352,6 @@ def test_audit_event_on_review(admin_engine, client):
 def test_code_normalisation(admin_engine, client):
     """LLM returns non-canonical codes, stored as canonical."""
     firm, staff, file = _seed(admin_engine)
-    headers = auth_headers(staff, firm)
 
     mock_response = _mock_llm_response([
         {"code": "c07d-203/02", "title": "Test", "reasoning": "Test", "confidence": "high", "scheme": "ipc"},
@@ -372,7 +371,6 @@ def test_code_normalisation(admin_engine, client):
         )
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -390,10 +388,8 @@ def test_code_normalisation(admin_engine, client):
 def test_keep_rejected_false_deletes_old_rejections(admin_engine, client):
     """Re-suggest with keep_rejected=false deletes old rejections."""
     firm, staff, file = _seed(admin_engine)
-    headers = auth_headers(staff, firm)
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     # Create an accepted and a rejected suggestion
     session = Session(admin_engine)
@@ -432,7 +428,6 @@ def test_keep_rejected_false_deletes_old_rejections(admin_engine, client):
 def test_scheme_both_creates_ipc_and_cpc(admin_engine, client):
     """Single call with scheme='both' creates suggestions for both schemes."""
     firm, staff, file = _seed(admin_engine)
-    headers = auth_headers(staff, firm)
 
     mock_response = _mock_llm_response([
         {"code": "C07D 203/02", "title": "Heterocyclic", "reasoning": "IPC", "confidence": "high", "scheme": "ipc"},
@@ -451,7 +446,6 @@ def test_scheme_both_creates_ipc_and_cpc(admin_engine, client):
         )
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})
@@ -467,7 +461,6 @@ def test_scheme_both_creates_ipc_and_cpc(admin_engine, client):
 def test_malformed_llm_response_skipped(admin_engine, client):
     """Malformed LLM JSON doesn't crash; no suggestions created."""
     firm, staff, file = _seed(admin_engine)
-    headers = auth_headers(staff, firm)
 
     from app.tasks import suggest_classifications
 
@@ -481,7 +474,6 @@ def test_malformed_llm_response_skipped(admin_engine, client):
         )
 
     from sqlalchemy.orm import Session
-    from app.models import ClassificationSuggestion
 
     session = Session(admin_engine)
     session.execute(text("SELECT set_config('app.firm_id', :fid, true)"), {"fid": str(firm.id)})

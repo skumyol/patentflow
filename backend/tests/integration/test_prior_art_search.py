@@ -7,18 +7,19 @@ mocked — no real external calls in the test suite.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
-import pytest
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.settings import settings
 from app.models import AuditEvent, PatentCorpus, PriorArtResult, PriorArtSearch
-from app.security import create_access_token, hash_password
 from tests.conftest import requires_disposable_db
-from tests.integration.conftest import auth_headers, seed_client_user, seed_firm, seed_file
+from tests.integration.conftest import (
+    auth_headers,
+    seed_client_user,
+    seed_file,
+    seed_firm,
+)
 
 pytestmark = requires_disposable_db
 
@@ -57,7 +58,7 @@ def _seed_corpus(admin_engine, count=5):
             priority_date=date(2018, 1, 1 + i),
             family_id=f"FAM{i}",
             embedding=[0.1 * i] * 1024,
-            embedded_at=datetime(2026, 8, 9, 12, 0, 0),
+            embedded_at=datetime(2026, 8, 9, 12, 0, 0, tzinfo=UTC),
         )
         session.add(row)
         session.flush()
@@ -86,7 +87,7 @@ def _seed_completed_search(admin_engine, firm_id, staff_id, file_id=None, n_resu
         novelty_risk="moderate",
         risk_summary="Benzer başvurular mevcut.",
         created_by=staff_id,
-        completed_at=datetime(2026, 8, 9, 14, 0, 0),
+        completed_at=datetime(2026, 8, 9, 14, 0, 0, tzinfo=UTC),
     )
     session.add(search)
     session.flush()
@@ -284,6 +285,14 @@ def test_rls_isolation(admin_engine, client):
     headers_b = auth_headers(staff_b, firm_b)
 
     search = _seed_completed_search(admin_engine, firm_a.id, staff_a.id, file_a.id)
+
+    # Positive control: without this, an endpoint that 404s for everyone
+    # would pass the isolation assertion below.
+    r = client.get(
+        f"/api/prior-art/searches/{search.id}",
+        headers=headers_a,
+    )
+    assert r.status_code == 200
 
     # Firm B cannot see Firm A's search
     r = client.get(

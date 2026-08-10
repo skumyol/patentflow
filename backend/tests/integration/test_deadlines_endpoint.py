@@ -10,7 +10,6 @@ the policy applied.
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Deadline, Firm, PatentFile, User

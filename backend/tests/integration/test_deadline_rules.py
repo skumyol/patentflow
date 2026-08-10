@@ -7,13 +7,12 @@ DB-backed rules are used by the extraction engine.
 
 from datetime import UTC, date, datetime, timedelta
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import engine as rls_engine
 from app.extraction import ExtractedData, create_deadline_from_extraction
-from app.models import AuditEvent, Deadline, DeadlineRuleConfig, PatentFile
+from app.models import AuditEvent, DeadlineRuleConfig, PatentFile
 from tests.conftest import requires_disposable_db
 from tests.integration.conftest import auth_headers, seed_client_user, seed_firm
 

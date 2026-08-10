@@ -6,7 +6,6 @@ endpoints, and the ETEBS→Marksoft matter matching logic.
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Firm, MarksoftMatter, User

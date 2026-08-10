@@ -6,9 +6,6 @@ calls are mocked.
 """
 
 from datetime import date
-from unittest.mock import MagicMock, patch
-
-import pytest
 
 from app.bigquery import (
     _extract_class_codes,
@@ -18,7 +15,6 @@ from app.bigquery import (
     _normalize_row,
 )
 from app.tasks import _espacenet_url, _simple_keyword_extract
-
 
 # --- BigQuery row normalization ---
 

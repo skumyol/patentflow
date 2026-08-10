@@ -15,15 +15,13 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 
-from sqlalchemy import cast, String, text as sql_text
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 from app.core.settings import settings
-from app.email import send_email
-from app.email_templates import render_template
-from app.models import Deadline, Email, Firm, PatentFile, User
+from app.models import Deadline, Firm, PatentFile, User
 
 logger = logging.getLogger(__name__)
 

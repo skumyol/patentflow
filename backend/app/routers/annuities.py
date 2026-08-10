@@ -9,7 +9,7 @@ Payments are recorded in annuity_payments (tenant-scoped, RLS).
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status

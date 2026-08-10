@@ -6,10 +6,7 @@ SMS reminder level parsing (ADR-0016) and per-firm reminder cadence
 (spec 038).
 """
 
-from datetime import date
 from unittest.mock import MagicMock
-
-import pytest
 
 from app.reminders import (
     _match_reminder_level,
