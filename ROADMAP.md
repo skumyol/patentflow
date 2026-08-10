@@ -157,12 +157,12 @@ Exit criteria (pilot target, per ADR-0011):
 ## Phase 6 — Patent intelligence (research / blocked)
 
 Duration: TBD
-Status: Partially done — EPATS workflow helper (spec 031) and portfolio
-analytics (spec 032) are implemented. Prior-art search assistant (spec
-033) is drafted with ADRs (0017 BigQuery, 0018 pgvector + BGE-M3) —
-flagged for approval. Claim comparison and CPC/IPC suggestion are still
-research/blocked. Deep-dive research completed 2026-08-09 for all 5
-items — findings below, full docs in `docs/research/`.
+Status: Mostly done — EPATS workflow helper (spec 031), portfolio
+analytics (spec 032), prior-art search assistant (spec 033), and
+CPC/IPC classification suggestion (spec 034) are all implemented.
+Claim comparison is the remaining research item. Deep-dive research
+completed 2026-08-09 for all 5 items — findings below, full docs in
+`docs/research/`.
 
 - [x] EPATS workflow helper — spec 031 (Done: `epats_checklists` +
       `epats_checklist_items` tables with RLS, 6 action-type templates,
@@ -179,12 +179,13 @@ items — findings below, full docs in `docs/research/`.
       work — a separate future feature. Checklist/tracking-only remains
       the only safe MVP path.
 
-- [ ] Prior-art search assistant — spec 033 (Draft, flagged for
-      approval). Architecture: Google BigQuery TR patent corpus (~300K)
-      → BGE-M3 embeddings via OpenRouter → pgvector semantic search.
+- [x] Prior-art search assistant — spec 033 (Done: `prior_art_searches`
+      + `prior_art_results` tables with RLS, `patent_corpus` global table
+      with pgvector embeddings, async search task via Procrastinate,
+      novelty risk assessment, result review with relevance toggles,
+      PriorArtSearchPage with polling + Espacenet links + disclaimer.
       ADR-0017 (BigQuery data source) + ADR-0018 (pgvector + BGE-M3)
-      both Proposed. Async via procrastinate. New deps:
-      `google-cloud-bigquery`, `pgvector`. GCP service account required.
+      both Accepted.).
       **[2026-08-09 research]**
       `docs/research/2026-08-prior-art-search-research.md`: EPO OPS (free,
       REST, 80+ countries) is the strongest free data source; USPTO ODP
