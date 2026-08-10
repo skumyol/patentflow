@@ -1,6 +1,6 @@
 # 033 — Prior-art search assistant
 
-Status: Approved
+Status: Done
 
 ## Problem
 
