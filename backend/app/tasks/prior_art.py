@@ -76,15 +76,16 @@ def run_prior_art_search(search_id: str, firm_id: str) -> None:
         if ai_allowed and app.tasks.settings.openrouter_api_key:
             # LLM keyword/class extraction
             try:
-                prompt = (
-                    "You are a patent search assistant. Extract search keywords "
-                    "and suggest CPC/IPC classification codes from the following "
-                    'invention disclosure. Return JSON: {"keywords": [...], '
-                    '"cpc_classes": [...], "ipc_classes": [...]}.\n'
-                    "Do not invent classifications not supported by the text.\n"
-                    f"Disclosure: {search.query_text}"
+                from app.prompts import (
+                    build_keyword_extraction_prompt,
+                    keyword_extraction_system_prompt,
                 )
-                text_output, _ = asyncio.run(app.tasks.generate(prompt))
+
+                prompt = build_keyword_extraction_prompt(search.query_text)
+                system = keyword_extraction_system_prompt()
+                text_output, _ = asyncio.run(
+                    app.tasks.generate(prompt, system=system, json_mode=True)
+                )
                 # Try to parse JSON from the LLM output
                 try:
                     parsed = json.loads(text_output)
@@ -182,17 +183,16 @@ def run_prior_art_search(search_id: str, firm_id: str) -> None:
                     f"- {r[0].title} (applicant: {', '.join(r[0].applicants[:2])})"
                     for r in top_results
                 )
-                prompt = (
-                    "You are a patent search assistant. Given the invention "
-                    "disclosure and the top prior-art results below, assess the "
-                    'novelty risk. Return JSON: {"risk": "low"|"moderate"|"high", '
-                    '"summary": "..."}.\n'
-                    "The summary must be in Turkish, max 200 words, and must NOT "
-                    "state a legal conclusion.\n"
-                    f"Disclosure: {search.query_text}\n"
-                    f"Results:\n{results_text}"
+                from app.prompts import (
+                    build_novelty_risk_prompt,
+                    novelty_risk_system_prompt,
                 )
-                risk_output, _ = asyncio.run(app.tasks.generate(prompt))
+
+                prompt = build_novelty_risk_prompt(search.query_text, results_text)
+                system = novelty_risk_system_prompt()
+                risk_output, _ = asyncio.run(
+                    app.tasks.generate(prompt, system=system, json_mode=True)
+                )
                 try:
                     parsed = json.loads(risk_output)
                     search.novelty_risk = parsed.get("risk")

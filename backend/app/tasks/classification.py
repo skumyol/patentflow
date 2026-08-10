@@ -42,30 +42,18 @@ def suggest_classifications(
             db.flush()
 
         # Build prompt
-        scheme_instruction = {
-            "both": "Suggest both IPC and CPC classification codes.",
-            "ipc": "Suggest IPC classification codes only.",
-            "cpc": "Suggest CPC classification codes only.",
-        }.get(scheme, "Suggest both IPC and CPC classification codes.")
-
-        prompt = (
-            "You are a patent classification assistant. Analyse the following "
-            f"invention disclosure and suggest up to 5 candidate classification "
-            f"codes. {scheme_instruction}\n\n"
-            "For each code, provide:\n"
-            '- "code": the full classification symbol (e.g. "C07D 203/02")\n'
-            '- "title": a short human-readable title for the classification\n'
-            '- "reasoning": one sentence in Turkish explaining why this code applies\n'
-            '- "confidence": "high", "medium", or "low"\n'
-            '- "scheme": "ipc" or "cpc"\n\n'
-            "Return JSON: {\"suggestions\": [{\"code\": ..., \"title\": ..., "
-            "\"reasoning\": ..., \"confidence\": ..., \"scheme\": ...}]}\n"
-            "Do not invent classifications not supported by the text.\n\n"
-            f"Invention disclosure:\n{text}"
+        from app.prompts import (
+            build_classification_prompt,
+            classification_system_prompt,
         )
 
+        prompt = build_classification_prompt(scheme, text)
+        system = classification_system_prompt()
+
         try:
-            text_output, _ = asyncio.run(app.tasks.generate(prompt))
+            text_output, _ = asyncio.run(
+                app.tasks.generate(prompt, system=system, json_mode=True)
+            )
             parsed = json.loads(text_output)
             raw_suggestions = parsed.get("suggestions", [])
         except (json.JSONDecodeError, KeyError, TypeError) as exc:

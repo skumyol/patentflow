@@ -29,7 +29,21 @@ def generate_ai_draft(
         file = db.get_one(PatentFile, uuid.UUID(file_id))
 
         prompt = app.tasks.build_prompt(template_name, file, params)
-        output_text, token_usage = asyncio.run(app.tasks.generate(prompt))
+        system = app.tasks.draft_system_prompt()
+        output_text, token_usage = asyncio.run(
+            app.tasks.generate(prompt, system=system)
+        )
+
+        # Safety check per AI governance spec (SYS-AI-001): flag any
+        # forbidden patterns or hallucinated dates/numbers. Warnings are
+        # logged — the draft is still saved (attorney reviews before use).
+        warnings = app.tasks.safety_check(
+            output_text,
+            context=prompt,
+            application_no=file.application_no,
+        )
+        for w in warnings:
+            logger.warning("AI draft safety check: %s", w)
 
         draft.output_text = output_text
         draft.token_usage = token_usage

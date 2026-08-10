@@ -42,17 +42,18 @@ def run_claim_comparison(comparison_id: str, firm_id: str) -> None:
             return
 
         # Step 1: Decompose claim into elements
-        decomp_prompt = (
-            "You are a patent claim analysis assistant. Decompose the "
-            "following patent claim into its constituent elements/"
-            "limitations. Each element should be a distinct feature or "
-            "component of the claim. Return JSON: "
-            '{"elements": [{"text": "...", "order": 1}, ...]}\n\n'
-            f"Claim text:\n{comparison.claim_text}"
+        from app.prompts import (
+            build_claim_decomposition_prompt,
+            claim_decomposition_system_prompt,
         )
 
+        decomp_prompt = build_claim_decomposition_prompt(comparison.claim_text)
+        decomp_system = claim_decomposition_system_prompt()
+
         try:
-            decomp_output, _ = asyncio.run(app.tasks.generate(decomp_prompt))
+            decomp_output, _ = asyncio.run(
+                app.tasks.generate(decomp_prompt, system=decomp_system, json_mode=True)
+            )
             parsed = json.loads(decomp_output)
             elements = parsed.get("elements", [])
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
@@ -71,34 +72,26 @@ def run_claim_comparison(comparison_id: str, firm_id: str) -> None:
             return
 
         # Step 2: Single batched comparison call
+        from app.prompts import (
+            build_claim_comparison_prompt,
+            claim_comparison_system_prompt,
+        )
+
         elements_json = json.dumps(
             [{"text": e.get("text", ""), "order": e.get("order", i + 1)}
              for i, e in enumerate(elements)],
             ensure_ascii=False,
         )
 
-        compare_prompt = (
-            "You are a patent claim comparison assistant. For each claim "
-            "element, assess whether the prior-art document discloses it.\n\n"
-            "For each element, return:\n"
-            '- "order": the element order number\n'
-            '- "verdict": "found", "not_found", or "partial"\n'
-            '- "confidence": "high" (exact disclosure), "medium" (inferred), '
-            '"low" (arguable/implicit)\n'
-            '- "source_snippet": exact text from the prior art that discloses '
-            'the element, or null if not_found\n'
-            '- "reasoning": one sentence in Turkish explaining the verdict\n'
-            '- "argument_opportunity": potential argument for the attorney '
-            "in Turkish, or null\n\n"
-            "CRITICAL: source_snippet must be EXACT text copied from the "
-            "prior art. Do not paraphrase. If you cannot find exact text, "
-            'set verdict to "not_found" and source_snippet to null.\n\n'
-            f"Claim elements:\n{elements_json}\n\n"
-            f"Prior-art document:\n{prior_art_text[:8000]}"
+        compare_prompt = build_claim_comparison_prompt(
+            elements_json, prior_art_text[:8000]
         )
+        compare_system = claim_comparison_system_prompt()
 
         try:
-            compare_output, _ = asyncio.run(app.tasks.generate(compare_prompt))
+            compare_output, _ = asyncio.run(
+                app.tasks.generate(compare_prompt, system=compare_system, json_mode=True)
+            )
             parsed = json.loads(compare_output)
             results = parsed.get("results", parsed.get("elements", []))
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
