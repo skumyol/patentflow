@@ -1,6 +1,6 @@
 # Non-Functional Requirements
 
-Status: Draft  
+Status: Living document  
 Spec ID: SYS-NFR-001
 
 ## Performance
@@ -64,31 +64,31 @@ MVP target: 99.5% monthly availability unless on-premise constraints differ.
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
 Honest state of each requirement. "Not measured" means no test or instrumentation exists —
 not that the target is missed.
 
 | Requirement | State |
 |---|---|
-| Dashboard/cockpit under 2s at 10,000 matters | **Not measured.** No pagination on `/matters` yet; this will not hold at that volume |
+| Dashboard/cockpit under 2s at 10,000 matters | **Not measured.** Deadline list uses virtualization (VirtualList); no load test at 10K matters |
 | 50 MB document upload | **Met** — enforced while streaming, oversize rejected with `FILE_TOO_LARGE` |
-| AI generation streams partial output | **Not built** — generation is a single blocking call |
-| Background extraction shows progress, does not block the UI | **Not built** — extraction runs inline |
+| AI generation streams partial output | **Not built** — generation is a single blocking call via Procrastinate task |
+| Background extraction shows progress, does not block the UI | **Met** — OCR/extraction runs as Procrastinate task; UI polls via WebSocket |
 | No deadline deleted without audit | **Met** — deadlines are cancelled, never deleted; every change is audited |
 | Deadline recalculation preserves the previous value and reason | **Met** — `previous_due_date` + mandatory `override_reason` |
-| AI failure must not block manual workflow | **Met** — an unparseable or refused response degrades to a low-confidence draft |
+| AI failure must not block manual workflow | **Met** — failed drafts degrade to error status; user can retry |
 | Resumable upload | Not built (specified as "later version") |
-| RBAC and matter-level permissions | **Met**, with tests |
-| Encrypted transport | **Deployment concern** — set `PATENTFLOW_HTTPS_ONLY`; TLS terminates outside the app |
+| RBAC and matter-level permissions | **Met** — RLS-enforced, 450 tests including tenant isolation |
+| Encrypted transport | **Deployment concern** — TLS terminates outside the app (reverse proxy) |
 | Encrypted storage | **Not built** — documents are written to the filesystem unencrypted |
-| Audit log for sensitive actions | **Met** |
+| Audit log for sensitive actions | **Met** — all 19 routers emit audit events |
 | Configurable data retention | **Not built** — blocked on the KVKK review |
-| Secrets outside source code | **Met** — environment variables only; the default session key is explicitly labelled development-only |
-| AI context limited to permitted matter data | **Met**, structurally |
+| Secrets outside source code | **Met** — environment variables only; production validator rejects dev defaults |
+| AI context limited to permitted matter data | **Met** — RLS scopes all queries by `firm_id` |
 | Client portal exposes only approved fields | **Met**, with tests |
-| 99.5% availability | **Not measured** — no deployment, monitoring, or health check exists |
+| 99.5% availability | **Not measured** — no deployment monitoring or health check SLA |
 | Turkish first, English for foreign clients | **Met** — UI is Turkish, AI drafting does both |
 | Dates show timezone and locale explicitly | **Partial** — ISO dates are unambiguous; no timezone is displayed |
-| Structured logs, error tracking, queue metrics, token metrics | **Not built** |
-| Keyboard-accessible core flows, contrast, form labels, non-colour status | **Partial** — native form controls with labels, and every status has a text label rather than colour alone; no accessibility audit has been run |
+| Structured logs, error tracking, queue metrics, token metrics | **Partial** — Python logging throughout; no structured log aggregation or token metrics dashboard |
+| Keyboard-accessible core flows, contrast, form labels, non-colour status | **Partial** — aria-labels on nav links, form labels, text status tags; no formal accessibility audit |

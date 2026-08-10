@@ -1,6 +1,6 @@
 # AI Governance
 
-Status: Draft  
+Status: Living document  
 Spec ID: SYS-AI-001
 
 ## AI role
@@ -72,18 +72,18 @@ Maintain benchmark examples for:
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
 | Control | Where it lives |
 |---|---|
-| AI is an assistant, not a decision-maker | Every draft is persisted as `needs_review`; there is no code path that creates an approved draft |
-| Allowed AI tasks | The seven contracts in `app/ai.py: CONTRACTS` |
-| Do not invent numbers, dates, or deadlines | System prompt, plus `safety_check()` which flags any application number or ISO date not present in the provided context |
-| Do not claim a filing was completed | `FORBIDDEN_PATTERNS` in `app/ai.py` (Turkish and English) |
-| Do not use documents outside permission scope | The context builder receives only rows already permission-checked for the caller |
-| AI output states | `ai_drafts.status`: `needs_review` / `approved` / `rejected`; `client_shared` and export both require `approved` |
-| Source linking | `ai_drafts.sources` — documents, matter fields, accepted facts, template — plus `ai_prompt_runs` for provider, model, contract ID, and token usage |
-| Confidence handling | Any safety flag forces `confidence = low`; the review screen shows flags, missing information, and a staleness warning |
+| AI is an assistant, not a decision-maker | Every draft is persisted as `needs_review`; no code path creates an approved draft automatically. Prior-art results and classification suggestions are `pending` until human review. |
+| Allowed AI tasks | Draft contracts in `app/ai_draft.py`; prior-art search + novelty risk (spec 033); classification suggestion (spec 034) |
+| Do not invent numbers, dates, or deadlines | System prompt + `safety_check()` flags any application number or ISO date not in context |
+| Do not claim a filing was completed | `FORBIDDEN_PATTERNS` in `app/ai_draft.py` (Turkish and English) |
+| Do not use documents outside permission scope | Context builder receives only RLS-scoped rows for the caller's firm |
+| AI output states | `ai_drafts.status`: `needs_review` / `approved` / `rejected`; classification suggestions: `pending` / `accepted` / `rejected` |
+| Source linking | `ai_drafts.sources` — documents, matter fields, template; prior-art results link to source patents |
+| Confidence handling | Classification suggestions carry LLM verbalized confidence (high/medium/low) with a UI tooltip explaining it is not calibrated |
 
 ### Not built
 

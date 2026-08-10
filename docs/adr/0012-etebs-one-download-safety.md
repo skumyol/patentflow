@@ -1,6 +1,6 @@
 # 0012 — ETEBS one-download safety: persist-raw-then-parse
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

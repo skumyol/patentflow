@@ -1,6 +1,6 @@
 # Security and KVKK Considerations
 
-Status: Draft  
+Status: Living document  
 Spec ID: SYS-SEC-001
 
 ## Security posture
@@ -77,31 +77,31 @@ Define retention rules for:
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
 ### Implemented
 
-- RBAC checked on every request through a single `require(...)` dependency.
-- Matter-level permissions (`restricted` + explicit grants).
-- Workspace isolation: cross-workspace rows resolve as not-found, never forbidden.
+- RBAC checked on every request through `get_current_user` dependency (staff/client/admin).
+- Firm-level isolation via Postgres Row-Level Security (ADR-0004) — all 22 tenant tables
+  have `firm_id` + RLS policies with FORCE. Cross-firm rows resolve as not-found.
 - Client portal isolation enforced at the query level — internal notes, risk level, AI
   confidence, and unapproved drafts never reach a portal template.
-- Audit events carry actor, timestamp, IP, action, target, old value, new value, and reason.
-- Passwords hashed with scrypt; session cookies signed, `SameSite=Lax`, `Secure` when
-  `PATENTFLOW_HTTPS_ONLY` is set.
-- Per-workspace AI kill switch: with `external_ai_allowed = false` no outbound model call is
-  made at all.
-- Secrets are read from the environment; nothing is committed.
+- Audit events carry actor, timestamp, action, target, and metadata. All 19 routers emit
+  audit events on state-changing operations.
+- Passwords hashed with bcrypt; JWT tokens signed with HS256, `SameSite=Lax` cookies.
+- Per-firm AI kill switch: without `OPENROUTER_API_KEY` the AI endpoints return 503.
+- Secrets are read from the environment; production validator rejects dev defaults.
+- SMTP passwords encrypted at rest with Fernet (spec 020).
+- 450 tests including tenant isolation tests (`test_tenant_isolation.py`).
 
 ### Not implemented — required before production
 
 - **Encryption at rest** for stored documents.
-- **Virus scanning** on upload (DOC-OCR-001 specifies it in the pipeline).
+- **Virus scanning** on upload.
 - **Retention and deletion policy** for matters, documents, prompts, logs, audit events, and
-  deleted users.
-- **Expiring client portal links** — the `expires_at` column exists; no flow issues links.
+  deleted users — blocked on the KVKK legal review.
 - Rate limiting and brute-force protection on sign-in (failed attempts are audited only).
-- CSRF tokens on state-changing forms — currently mitigated only by `SameSite=Lax`.
+- CSRF tokens on state-changing forms — currently mitigated by `SameSite=Lax` + JWT bearer.
 
 ### Still open (legal, not engineering)
 

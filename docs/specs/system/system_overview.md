@@ -1,6 +1,6 @@
 # System Overview
 
-Status: Draft  
+Status: Living document  
 Owner: Software Architect  
 Spec ID: SYS-001
 
@@ -72,12 +72,13 @@ Import/Create Matter
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
 The core workflow above is implemented end to end: import or create a matter → upload a
 document → extract candidate facts → human review → create deadlines and drafts → human
-approval → export or share → audit trail. See the module table in `README.md`.
+approval → export or share → audit trail. 34 feature specs are implemented across 19
+backend routers and 11 frontend pages. See `ROADMAP.md` for the full list.
 
-Of the success metrics listed above, none are measured yet — `/reports` is specified
-(spec 018) but not built. Time-to-summarise, time-to-draft, adoption, and client-question
-reduction all need instrumentation that is not yet collected.
+The reports dashboard (spec 018) and portfolio analytics (spec 032) are built, providing
+firm-wide operational metrics. Time-to-summarise, time-to-draft, adoption, and
+client-question reduction still need instrumentation that is not yet collected.

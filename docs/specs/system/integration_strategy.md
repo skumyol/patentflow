@@ -1,6 +1,6 @@
 # Integration Strategy
 
-Status: Draft  
+Status: Living document  
 Spec ID: SYS-INT-001
 
 ## Integration philosophy
@@ -47,15 +47,19 @@ The system must remain valuable without direct Marksoft or EPATS integration.
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
 | Integration | State |
 |---|---|
-| CSV / Excel import | **CSV built** with dry run, Turkish and English header aliases, deduplication, and per-row error reporting. XLSX not built |
-| Calendar export | **Not built** — `.ics` export specified but not yet implemented (spec 017) |
-| Email export | **Not built** — no `.eml` generation and no sending, as specified for the MVP |
-| Marksoft bridge | **Not built** — research item; blocked on a real export sample |
-| EPATS helper | **Not built** — blocked on legal approval; nothing beyond checklist preparation may be built without it |
-| Google / Outlook sync | **Not built** — export only |
+| CSV / Excel import | **Built** (spec 015) — dry run, Turkish/English header aliases, dedup, per-row errors. XLSX not built |
+| Calendar export | **Built** (spec 017) — `.ics` feed with token auth |
+| Email | **Built** (spec 020) — per-firm SMTP with Fernet-encrypted passwords, HTML multipart |
+| SMS | **Built** (spec 021) — iletiMerkezi gateway for deadline reminders |
+| Marksoft bridge | **Built** (spec 026) — read-only connector for matter sync |
+| EPATS helper | **Built** (spec 031) — checklist preparation/tracking only (ADR-0013 blocks filing) |
+| ETEBS tebliğ ingest | **Built** (spec 019) — two-phase fetch-and-persist (ADR-0012) |
+| Prior-art search | **Built** (spec 033) — BigQuery TR corpus + pgvector semantic search |
+| Classification suggestion | **Built** (spec 034) — LLM-assisted CPC/IPC code suggestion |
+| Google / Outlook sync | **Not built** — `.ics` export only |
 
-The MVP remains fully usable with no Marksoft or EPATS integration, as this document requires.
+The product remains fully usable with no Marksoft or EPATS integration, as this document requires.

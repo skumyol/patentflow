@@ -2,10 +2,12 @@
 
 Tests the reminder-matching logic and deduplication without a database —
 the integration tests cover the full task path with RLS. Also tests
-SMS reminder level parsing (ADR-0016).
+SMS reminder level parsing (ADR-0016) and per-firm reminder cadence
+(spec 038).
 """
 
 from datetime import date
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -58,6 +60,52 @@ class TestGetSmsReminderLevels:
     def test_empty_string(self, monkeypatch):
         monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "")
         assert get_sms_reminder_levels() == []
+
+
+class TestPerFirmReminderDays:
+    """Per-firm reminder cadence (spec 038)."""
+
+    def _firm(self, reminder_days=None):
+        firm = MagicMock()
+        firm.reminder_days = reminder_days
+        return firm
+
+    def test_uses_firm_column_when_set(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.reminder_days", "30,14,7,1")
+        firm = self._firm(reminder_days="60,30,14,7,1")
+        assert get_reminder_days(firm) == [60, 30, 14, 7, 1]
+
+    def test_falls_back_to_global_when_null(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.reminder_days", "30,14,7,1")
+        firm = self._firm(reminder_days=None)
+        assert get_reminder_days(firm) == [30, 14, 7, 1]
+
+    def test_falls_back_to_global_when_firm_none(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.reminder_days", "30,14,7,1")
+        assert get_reminder_days(None) == [30, 14, 7, 1]
+
+
+class TestPerFirmSmsReminderLevels:
+    """Per-firm SMS reminder levels (spec 038)."""
+
+    def _firm(self, sms_reminder_levels=None):
+        firm = MagicMock()
+        firm.sms_reminder_levels = sms_reminder_levels
+        return firm
+
+    def test_uses_firm_column_when_set(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7,1")
+        firm = self._firm(sms_reminder_levels="14,7,1")
+        assert get_sms_reminder_levels(firm) == [14, 7, 1]
+
+    def test_falls_back_to_global_when_null(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7,1")
+        firm = self._firm(sms_reminder_levels=None)
+        assert get_sms_reminder_levels(firm) == [7, 1]
+
+    def test_falls_back_to_global_when_firm_none(self, monkeypatch):
+        monkeypatch.setattr("app.reminders.settings.sms_reminder_levels", "7,1")
+        assert get_sms_reminder_levels(None) == [7, 1]
 
 
 class TestMatchReminderLevel:

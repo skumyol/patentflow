@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.settings import settings
 from app.email import send_email
 from app.email_templates import render_template
-from app.models import Deadline, Email, PatentFile, User
+from app.models import Deadline, Email, Firm, PatentFile, User
 
 logger = logging.getLogger(__name__)
 
@@ -37,15 +37,17 @@ class ReminderCandidate:
     is_overdue: bool
 
 
-def get_reminder_days() -> list[int]:
-    """Parse settings.reminder_days into a sorted descending list.
+def get_reminder_days(firm: Firm | None = None) -> list[int]:
+    """Parse reminder days from the firm's column, falling back to
+    settings.reminder_days when the column is NULL or firm is None.
 
     E.g. "30,14,7,1" → [30, 14, 7, 1]. Handles whitespace and single
     values. Invalid entries are silently dropped (a typo in env vars
     shouldn't crash the daily task).
     """
+    raw = firm.reminder_days if firm and firm.reminder_days else settings.reminder_days
     days: list[int] = []
-    for part in settings.reminder_days.split(","):
+    for part in raw.split(","):
         part = part.strip()
         if not part:
             continue
@@ -194,14 +196,20 @@ def get_recipient_addresses(db: Session, firm_id: uuid.UUID) -> list[str]:
     return [u.email for u in users]
 
 
-def get_sms_reminder_levels() -> list[int]:
-    """Parse settings.sms_reminder_levels into a list of ints.
+def get_sms_reminder_levels(firm: Firm | None = None) -> list[int]:
+    """Parse SMS reminder levels from the firm's column, falling back
+    to settings.sms_reminder_levels when NULL or firm is None.
 
     E.g. "7,1" → [7, 1]. Same parsing logic as get_reminder_days —
     invalid entries are silently dropped.
     """
+    raw = (
+        firm.sms_reminder_levels
+        if firm and firm.sms_reminder_levels
+        else settings.sms_reminder_levels
+    )
     levels: list[int] = []
-    for part in settings.sms_reminder_levels.split(","):
+    for part in raw.split(","):
         part = part.strip()
         if not part:
             continue

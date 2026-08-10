@@ -2,7 +2,13 @@ import { type SubmitEvent, useEffect, useState } from "react";
 import { AppShell } from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, apiClient } from "../lib/apiClient";
-import type { DeadlineRuleConfig, FeeScheduleEntry } from "../types";
+import type {
+  DeadlineRuleConfig,
+  FeeScheduleEntry,
+  ReminderSettings,
+  SmsSettingsStatus,
+  SmtpSettingsStatus,
+} from "../types";
 
 const BASIS_OPTIONS = [
   "notification_date",
@@ -138,6 +144,9 @@ export function SettingsPage() {
 
           {isStaff && <DeadlineRulesSection />}
           {isStaff && <FeeScheduleSection />}
+          {isStaff && <SmtpSettingsSection />}
+          {isStaff && <SmsSettingsSection />}
+          {isStaff && <ReminderSettingsSection />}
         </div>
       </div>
     </AppShell>
@@ -773,6 +782,573 @@ function FeeScheduleSection() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Per-firm SMTP settings (ADR-0015 / spec 036). Staff-only — the backend
+ * enforces require_staff on every /settings/smtp endpoint. When configured,
+ * shows a green badge + delete button. When not configured, shows the entry
+ * form. Credentials are never read back — the backend returns only a boolean. */
+function SmtpSettingsSection() {
+  const [configured, setConfigured] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    smtp_host: "",
+    smtp_port: "587",
+    smtp_user: "",
+    smtp_password: "",
+    smtp_from: "",
+    smtp_reply_to: "",
+    smtp_use_tls: true,
+  });
+
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<SmtpSettingsStatus>("/settings/smtp")
+      .then((result) => {
+        if (!stale) setConfigured(result.smtp_configured);
+      })
+      .catch(() => {
+        if (!stale) setError("SMTP durumu yüklenemedi.");
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiClient.put<SmtpSettingsStatus>("/settings/smtp", {
+        smtp_host: form.smtp_host,
+        smtp_port: Number(form.smtp_port) || 587,
+        smtp_user: form.smtp_user,
+        smtp_password: form.smtp_password,
+        smtp_from: form.smtp_from,
+        smtp_reply_to: form.smtp_reply_to || null,
+        smtp_use_tls: form.smtp_use_tls,
+      });
+      setConfigured(true);
+      setForm({
+        smtp_host: "",
+        smtp_port: "587",
+        smtp_user: "",
+        smtp_password: "",
+        smtp_from: "",
+        smtp_reply_to: "",
+        smtp_use_tls: true,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "SMTP ayarları kaydedilemedi.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete() {
+    setError(null);
+    try {
+      await apiClient.delete<SmtpSettingsStatus>("/settings/smtp");
+      setConfigured(false);
+    } catch {
+      setError("SMTP ayarları silinemedi.");
+    }
+  }
+
+  return (
+    <div className="rounded-[22px] border border-line bg-card p-6 shadow-sm">
+      <h2 className="mb-1 text-sm font-semibold text-ink">SMTP ayarları</h2>
+      <p className="mb-4 text-xs text-muted">
+        E-posta gönderimi için firma özel SMTP sunucu ayarları. Silindiğinde
+        genel sunucu ayarlarına dönülür.
+      </p>
+
+      {loading ? (
+        <p className="text-sm text-muted">Yükleniyor...</p>
+      ) : configured ? (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-ok/12 px-2 py-0.5 text-xs font-bold text-ok">
+              Yapılandırıldı
+            </span>
+            <span className="text-xs text-muted">
+              Ayarlara yeniden girmek için silin.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="rounded-2xl border border-danger/30 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/5"
+          >
+            SMTP ayarlarını sil
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              SMTP sunucu<span className="text-danger"> *</span>
+            </span>
+            <input
+              required
+              placeholder="smtp.firma.com.tr"
+              value={form.smtp_host}
+              onChange={(e) => setForm({ ...form, smtp_host: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-sm">
+              <span className="mb-1 block text-muted">
+                Port<span className="text-danger"> *</span>
+              </span>
+              <input
+                type="number"
+                required
+                value={form.smtp_port}
+                onChange={(e) =>
+                  setForm({ ...form, smtp_port: e.target.value })
+                }
+                className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-muted">TLS kullan</span>
+              <input
+                type="checkbox"
+                checked={form.smtp_use_tls}
+                onChange={(e) =>
+                  setForm({ ...form, smtp_use_tls: e.target.checked })
+                }
+                className="mt-2 h-4 w-4 rounded border-line text-accent focus:ring-accent"
+              />
+            </label>
+          </div>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Kullanıcı adı<span className="text-danger"> *</span>
+            </span>
+            <input
+              required
+              placeholder="vekil@firma.com.tr"
+              value={form.smtp_user}
+              onChange={(e) => setForm({ ...form, smtp_user: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Şifre<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="password"
+              required
+              value={form.smtp_password}
+              onChange={(e) =>
+                setForm({ ...form, smtp_password: e.target.value })
+              }
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Gönderen adresi<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="email"
+              required
+              placeholder="no-reply@firma.com.tr"
+              value={form.smtp_from}
+              onChange={(e) => setForm({ ...form, smtp_from: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">Yanıt adresi</span>
+            <input
+              type="email"
+              placeholder="opsiyonel"
+              value={form.smtp_reply_to}
+              onChange={(e) =>
+                setForm({ ...form, smtp_reply_to: e.target.value })
+              }
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          {error && <p className="text-sm text-danger">{error}</p>}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-2xl bg-accent py-2.5 font-medium text-cream hover:bg-accent/90 disabled:opacity-60"
+          >
+            {submitting ? "Kaydediliyor..." : "SMTP ayarlarını kaydet"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Per-firm SMS gateway settings (ADR-0016 / spec 036). Staff-only — same
+ * pattern as SmtpSettingsSection. Credentials are never read back. */
+function SmsSettingsSection() {
+  const [configured, setConfigured] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    api_key: "",
+    api_hash: "",
+    sender_id: "",
+  });
+
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<SmsSettingsStatus>("/settings/sms")
+      .then((result) => {
+        if (!stale) setConfigured(result.sms_configured);
+      })
+      .catch(() => {
+        if (!stale) setError("SMS durumu yüklenemedi.");
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiClient.put<SmsSettingsStatus>("/settings/sms", {
+        api_key: form.api_key,
+        api_hash: form.api_hash,
+        sender_id: form.sender_id,
+      });
+      setConfigured(true);
+      setForm({ api_key: "", api_hash: "", sender_id: "" });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "SMS ayarları kaydedilemedi.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete() {
+    setError(null);
+    try {
+      await apiClient.delete<SmsSettingsStatus>("/settings/sms");
+      setConfigured(false);
+    } catch {
+      setError("SMS ayarları silinemedi.");
+    }
+  }
+
+  return (
+    <div className="rounded-[22px] border border-line bg-card p-6 shadow-sm">
+      <h2 className="mb-1 text-sm font-semibold text-ink">SMS ayarları</h2>
+      <p className="mb-4 text-xs text-muted">
+        SMS hatırlatmaları için iletiMerkezi API bilgileri. Silindiğinde genel
+        sunucu ayarlarına dönülür.
+      </p>
+
+      {loading ? (
+        <p className="text-sm text-muted">Yükleniyor...</p>
+      ) : configured ? (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-ok/12 px-2 py-0.5 text-xs font-bold text-ok">
+              Yapılandırıldı
+            </span>
+            <span className="text-xs text-muted">
+              Ayarlara yeniden girmek için silin.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="rounded-2xl border border-danger/30 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/5"
+          >
+            SMS ayarlarını sil
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              API anahtarı<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="password"
+              required
+              value={form.api_key}
+              onChange={(e) => setForm({ ...form, api_key: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              API hash<span className="text-danger"> *</span>
+            </span>
+            <input
+              type="password"
+              required
+              value={form.api_hash}
+              onChange={(e) => setForm({ ...form, api_hash: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted">
+              Gönderici adı<span className="text-danger"> *</span>
+            </span>
+            <input
+              required
+              maxLength={11}
+              placeholder="FIRMA"
+              value={form.sender_id}
+              onChange={(e) => setForm({ ...form, sender_id: e.target.value })}
+              className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+            />
+          </label>
+
+          {error && <p className="text-sm text-danger">{error}</p>}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-2xl bg-accent py-2.5 font-medium text-cream hover:bg-accent/90 disabled:opacity-60"
+          >
+            {submitting ? "Kaydediliyor..." : "SMS ayarlarını kaydet"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Per-firm reminder cadence (spec 038). Staff-only — the backend enforces
+ * require_staff on every /settings/reminders endpoint. Shows the current
+ * reminder days and SMS levels, with a source badge indicating whether
+ * values come from per-firm config or the global default. */
+function ReminderSettingsSection() {
+  const [settings, setSettings] = useState<ReminderSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [daysText, setDaysText] = useState("");
+  const [smsLevels, setSmsLevels] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    let stale = false;
+    apiClient
+      .get<ReminderSettings>("/settings/reminders")
+      .then((result) => {
+        if (!stale) {
+          setSettings(result);
+          setDaysText(result.reminder_days.join(", "));
+          setSmsLevels(new Set(result.sms_reminder_levels));
+        }
+      })
+      .catch(() => {
+        if (!stale) setError("Hatırlatma ayarları yüklenemedi.");
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  function parseDays(text: string): number[] | null {
+    const parts = text
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const days: number[] = [];
+    for (const part of parts) {
+      const n = Number(part);
+      if (!Number.isInteger(n) || n < 1) return null;
+      days.push(n);
+    }
+    return days.length > 0 ? days : null;
+  }
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const days = parseDays(daysText);
+    if (!days) {
+      setError(
+        "Hatırlatma günleri virgülle ayrılmış pozitif tam sayılar olmalıdır.",
+      );
+      return;
+    }
+    const sms = [...smsLevels].filter((l) => days.includes(l));
+    setSubmitting(true);
+    try {
+      const result = await apiClient.put<ReminderSettings>(
+        "/settings/reminders",
+        {
+          reminder_days: days,
+          sms_reminder_levels: sms,
+        },
+      );
+      setSettings(result);
+      setDaysText(result.reminder_days.join(", "));
+      setSmsLevels(new Set(result.sms_reminder_levels));
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Hatırlatma ayarları kaydedilemedi.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleReset() {
+    setError(null);
+    try {
+      const result = await apiClient.delete<ReminderSettings>(
+        "/settings/reminders",
+      );
+      setSettings(result);
+      setDaysText(result.reminder_days.join(", "));
+      setSmsLevels(new Set(result.sms_reminder_levels));
+    } catch {
+      setError("Genel ayarlara dönülemedi.");
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-[22px] border border-line bg-card p-6 shadow-sm">
+        <p className="text-sm text-muted">Yükleniyor...</p>
+      </div>
+    );
+  }
+
+  const currentDays = settings ? settings.reminder_days : [];
+
+  return (
+    <div className="rounded-[22px] border border-line bg-card p-6 shadow-sm">
+      <div className="mb-1 flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-ink">Hatırlatma takvimi</h2>
+        {settings && (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              settings.source === "per_firm"
+                ? "bg-ok/12 text-ok"
+                : "bg-ink/8 text-muted"
+            }`}
+          >
+            {settings.source === "per_firm" ? "Firma özel" : "Genel varsayılan"}
+          </span>
+        )}
+      </div>
+      <p className="mb-4 text-xs text-muted">
+        Vade tarihinden kaç gün önce hatırlatma gönderileceğini belirler. Boş
+        bırakılırsa genel sunucu ayarı kullanılır.
+      </p>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <label className="block text-sm">
+          <span className="mb-1 block text-muted">
+            Hatırlatma günleri (vade öncesi gün sayıları)
+          </span>
+          <input
+            value={daysText}
+            onChange={(e) => setDaysText(e.target.value)}
+            placeholder="30, 14, 7, 1"
+            className="w-full rounded-2xl border border-line bg-cream/40 px-3 py-2 text-ink focus:border-accent focus:outline-none"
+          />
+        </label>
+
+        {currentDays.length > 0 && (
+          <div>
+            <span className="mb-2 block text-sm text-muted">
+              SMS ile hatırlatılacak seviyeler
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {currentDays.map((day) => (
+                <label
+                  key={day}
+                  className="flex items-center gap-1.5 rounded-2xl border border-line bg-cream/40 px-3 py-1.5 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={smsLevels.has(day)}
+                    onChange={(e) => {
+                      setSmsLevels((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.add(day);
+                        else next.delete(day);
+                        return next;
+                      });
+                    }}
+                    className="h-4 w-4 rounded border-line text-accent focus:ring-accent"
+                  />
+                  <span className="text-ink">{day} gün</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Gecikmiş (overdue) hatırlatmalar her zaman SMS gönderir.
+            </p>
+          </div>
+        )}
+
+        {error && <p className="text-sm text-danger">{error}</p>}
+
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-2xl bg-accent px-4 py-2 text-sm font-medium text-cream hover:bg-accent/90 disabled:opacity-60"
+          >
+            {submitting ? "Kaydediliyor..." : "Kaydet"}
+          </button>
+          {settings?.source === "per_firm" && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="rounded-2xl border border-line px-4 py-2 text-sm text-muted hover:text-ink"
+            >
+              Genel varsayılana dön
+            </button>
+          )}
+        </div>
+      </form>
     </div>
   );
 }

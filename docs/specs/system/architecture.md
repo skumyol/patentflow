@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Draft  
+Status: Living document  
 Owner: Software Architect  
 Spec ID: SYS-ARCH-001
 
@@ -136,30 +136,27 @@ Start with a dedicated cloud/private deployment architecture but keep components
 
 ---
 
-## Implementation status (2026-08-02)
+## Implementation status (2026-08-10)
 
-The MVP is built as a single Python service — see [ADR-0003](../../adr/0003-mvp-deployment-vps-not-k8s.md). Where it differs from the
-recommendation above, the reason is recorded there.
+The product is built as a FastAPI backend + React SPA, deployed via
+Docker Compose on a single VPS — see [ADR-0003](../../adr/0003-mvp-deployment-vps-not-k8s.md)
+and [ADR-0006](../../adr/0006-serve-spa-from-backend.md).
 
 | Layer | Recommended | As built |
 |---|---|---|
-| Web client | React / Next.js | Server-rendered Jinja2 (`app/templates/`) |
-| Backend | FastAPI or NestJS | FastAPI + SQLAlchemy 2 (`app/main.py`) |
-| Database | PostgreSQL | PostgreSQL via `PATENTFLOW_DB_URL`; SQLite locally |
-| Document storage | S3-compatible or private server | Filesystem under `PATENTFLOW_STORAGE` |
-| AI orchestration | as specified | `app/ai.py` — context → contract → LLM → validate → safety → source-link |
-| LLM provider | TBD | Claude, per-workspace kill switch (`external_ai_allowed` in settings) |
+| Web client | React / Next.js | React SPA (Vite, TypeScript 7) served at `/app` by the backend |
+| Backend | FastAPI or NestJS | FastAPI + SQLAlchemy 2 (`app/main.py`), 19 routers |
+| Database | PostgreSQL | PostgreSQL 18 with RLS (ADR-0004), pgvector for semantic search |
+| Document storage | S3-compatible or private server | Filesystem under `var/documents/` |
+| AI orchestration | as specified | `app/ai_draft.py` — context → contract → LLM → validate → safety → source-link |
+| LLM provider | TBD | OpenRouter (`openrouter_text_model`), per-firm AI toggle |
 | Search | PostgreSQL full-text | Application-level filtering; full-text search not wired up |
-| Vector search | Phase 2 | Not built |
-| Background jobs | worker queue | **Not built** — OCR/extraction run inline in the request |
+| Vector search | Phase 2 | **Built** — pgvector + BGE-M3 embeddings (ADR-0018, spec 033) |
+| Background jobs | worker queue | **Built** — Procrastinate for OCR, extraction, AI drafts, reminders, corpus sync |
+| Deployment | Containerised | Docker Compose (`docker-compose.yml`), `run_dev.sh` / `run_prod.sh` |
 
 ### Not built from this document
 
-- Worker queue (OCR, embeddings, reminder jobs, email, export generation).
 - Encryption at rest and virus scanning on the document store.
 - File versioning and retention/deletion policy.
-- Containerised deployment (`engineering/devops/deployment.md` remains unimplemented).
-
-Extraction running inline is the load-bearing shortcut: it is fine for the letter sizes in
-the MVP corpus and becomes wrong the moment real OCR is added. That is the trigger for
-introducing the queue.
+- Full-text search (matter/document metadata search by keyword).

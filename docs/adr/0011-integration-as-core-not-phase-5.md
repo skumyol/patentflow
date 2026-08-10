@@ -1,6 +1,6 @@
 # 0011 — Integration as core product, not Phase 5
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

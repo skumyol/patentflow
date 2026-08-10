@@ -1,7 +1,8 @@
-"""Per-firm SMTP and SMS settings endpoints (ADR-0015 / ADR-0016).
+"""Per-firm SMTP, SMS, and reminder settings endpoints.
 
 Staff-only endpoints for managing per-firm SMTP and SMS gateway
-credentials. Passwords and API keys are never returned in GET
+credentials (ADR-0015 / ADR-0016) and per-firm reminder cadence
+(spec 038). Passwords and API keys are never returned in GET
 responses — only a boolean indicating whether settings are configured.
 """
 
@@ -13,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.email import encrypt_smtp_password
-from app.models import FirmSmsSettings, FirmSmtpSettings
+from app.models import Firm, FirmSmsSettings, FirmSmtpSettings
+from app.reminders import get_reminder_days, get_sms_reminder_levels
 from app.security import CurrentUser, require_staff
 
 router = APIRouter(tags=["settings"])
@@ -163,3 +165,129 @@ def delete_sms_settings(
     if existing:
         db.delete(existing)
     return SmsSettingsStatus(sms_configured=False)
+
+
+# ---------------------------------------------------------------------------
+# Per-firm reminder cadence (spec 038)
+# ---------------------------------------------------------------------------
+
+
+class ReminderSettingsOut(BaseModel):
+    reminder_days: list[int]
+    sms_reminder_levels: list[int]
+    source: str  # "per_firm" | "global_default"
+
+
+class ReminderSettingsIn(BaseModel):
+    reminder_days: list[int]
+    sms_reminder_levels: list[int]
+
+
+def _parse_comma_ints(value: str) -> list[int]:
+    """Parse a comma-separated string of ints, dropping invalid entries."""
+    result: list[int] = []
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            result.append(int(part))
+        except ValueError:
+            pass
+    return result
+
+
+@router.get("/settings/reminders", response_model=ReminderSettingsOut)
+def get_reminder_settings(
+    current_user: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    """Return the firm's reminder cadence with the resolved values and
+    whether they come from per-firm config or the global default."""
+    firm = db.get_one(Firm, current_user.firm_id)
+
+    if firm.reminder_days is not None:
+        reminder_days = _parse_comma_ints(firm.reminder_days)
+        sms_levels = _parse_comma_ints(
+            firm.sms_reminder_levels or ""
+        )
+        return ReminderSettingsOut(
+            reminder_days=sorted(reminder_days, reverse=True),
+            sms_reminder_levels=sms_levels,
+            source="per_firm",
+        )
+
+    # Fall back to global env-var defaults.
+    return ReminderSettingsOut(
+        reminder_days=get_reminder_days(),
+        sms_reminder_levels=get_sms_reminder_levels(),
+        source="global_default",
+    )
+
+
+@router.put("/settings/reminders", response_model=ReminderSettingsOut)
+def put_reminder_settings(
+    req: ReminderSettingsIn,
+    current_user: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    """Set or update the firm's per-firm reminder cadence (spec 038).
+
+    Validates that sms_reminder_levels is a subset of reminder_days.
+    Stores both as comma-separated strings in the firms table.
+    """
+    if not req.reminder_days:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="reminder_days boş olamaz.",
+        )
+    if any(d < 1 for d in req.reminder_days):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="reminder_days değerleri pozitif tam sayı olmalıdır.",
+        )
+    if len(set(req.reminder_days)) != len(req.reminder_days):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="reminder_days içinde tekrarlanan değer var.",
+        )
+    if len(set(req.sms_reminder_levels)) != len(req.sms_reminder_levels):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="sms_reminder_levels içinde tekrarlanan değer var.",
+        )
+    invalid_sms = [lvl for lvl in req.sms_reminder_levels if lvl not in req.reminder_days]
+    if invalid_sms:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"SMS seviyeleri reminder_days içinde değil: {invalid_sms}.",
+        )
+
+    firm = db.get_one(Firm, current_user.firm_id)
+    firm.reminder_days = ",".join(str(d) for d in sorted(req.reminder_days, reverse=True))
+    firm.sms_reminder_levels = ",".join(str(l) for l in req.sms_reminder_levels)
+    db.commit()
+
+    return ReminderSettingsOut(
+        reminder_days=sorted(req.reminder_days, reverse=True),
+        sms_reminder_levels=req.sms_reminder_levels,
+        source="per_firm",
+    )
+
+
+@router.delete("/settings/reminders", response_model=ReminderSettingsOut)
+def delete_reminder_settings(
+    current_user: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    """Revert to global env-var defaults by setting both columns to NULL."""
+    firm = db.get_one(Firm, current_user.firm_id)
+    firm.reminder_days = None
+    firm.sms_reminder_levels = None
+    db.commit()
+
+    return ReminderSettingsOut(
+        reminder_days=get_reminder_days(),
+        sms_reminder_levels=get_sms_reminder_levels(),
+        source="global_default",
+    )
