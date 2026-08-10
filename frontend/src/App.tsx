@@ -3,6 +3,7 @@ import { homeFor, ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { AuditPage } from "./pages/AuditPage";
+import { ClaimComparisonPage } from "./pages/ClaimComparisonPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { ETEBSPage } from "./pages/ETEBSPage";
@@ -81,6 +82,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <PriorArtSearchPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/files/:fileId/claim-comparison/:comparisonId"
+            element={
+              <ProtectedRoute>
+                <ClaimComparisonPage />
               </ProtectedRoute>
             }
           />

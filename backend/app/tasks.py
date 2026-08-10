@@ -29,6 +29,8 @@ from app.etebs import ETEBSClient, ETEBSError, ETEBSTokenExpiredError, map_dosya
 from app.extraction import create_deadline_from_extraction, extract
 from app.models import (
     AIDraft,
+    ClaimComparison,
+    ClaimComparisonElement,
     ClassificationSuggestion,
     Document,
     Email,
@@ -870,6 +872,7 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
     """
     from app.email import send_email
     from app.email_templates import render_template
+    from app.models import Firm
     from app.reminders import (
         _sms_already_sent,
         build_reminder_context,
@@ -882,13 +885,16 @@ def send_deadline_reminders(firm_id: str | None = None) -> None:
     from app.sms import send_sms
 
     firm_ids = _get_all_firm_ids() if firm_id is None else [uuid.UUID(firm_id)]
-    reminder_days = get_reminder_days()
-    sms_levels = get_sms_reminder_levels()
     today = datetime.now(UTC).date()
 
     for fid in firm_ids:
         db = _get_worker_session(fid)
         try:
+            # Per-firm reminder cadence (spec 038): read the firm's columns,
+            # falling back to global env vars when NULL.
+            firm = db.get_one(Firm, fid)
+            reminder_days = get_reminder_days(firm)
+            sms_levels = get_sms_reminder_levels(firm)
             candidates = find_deadlines_for_reminder(db, today, reminder_days)
             if not candidates:
                 continue
@@ -1449,6 +1455,165 @@ def suggest_classifications(
 
     except Exception:
         db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+@procrastinate_app.task(queue="ai_draft", retry=2)
+def run_claim_comparison(comparison_id: str, firm_id: str) -> None:
+    """Run claim comparison in the background (spec 035).
+
+    Architecture: FiNE-Patents workflow (decompose → retrieve → reason)
+
+    1. Load comparison + prior-art document OCR text.
+    2. Decompose claim into elements via LLM.
+    3. Single batched comparison call: all elements + prior-art text.
+    4. Verify source snippets are actual substrings of the prior art.
+    5. Create ClaimComparisonElement rows.
+    6. Set status='completed'. On failure: status='failed'.
+    """
+    import asyncio
+    import json
+
+    fid = uuid.UUID(firm_id)
+    cid = uuid.UUID(comparison_id)
+    db = _get_worker_session(fid)
+    try:
+        comparison = db.get_one(ClaimComparison, cid)
+        doc = db.get_one(Document, comparison.prior_art_document_id)
+        prior_art_text = doc.ocr_text or ""
+
+        if not prior_art_text.strip():
+            comparison.status = "failed"
+            comparison.error_message = "Prior-art document has no OCR text"
+            comparison.completed_at = datetime.now(UTC)
+            db.commit()
+            return
+
+        # Step 1: Decompose claim into elements
+        decomp_prompt = (
+            "You are a patent claim analysis assistant. Decompose the "
+            "following patent claim into its constituent elements/"
+            "limitations. Each element should be a distinct feature or "
+            "component of the claim. Return JSON: "
+            '{"elements": [{"text": "...", "order": 1}, ...]}\n\n'
+            f"Claim text:\n{comparison.claim_text}"
+        )
+
+        try:
+            decomp_output, _ = asyncio.run(generate(decomp_prompt))
+            parsed = json.loads(decomp_output)
+            elements = parsed.get("elements", [])
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            logger.warning("Claim decomposition failed: %s", exc)
+            comparison.status = "failed"
+            comparison.error_message = f"Decomposition failed: {exc}"
+            comparison.completed_at = datetime.now(UTC)
+            db.commit()
+            return
+
+        if not elements:
+            comparison.status = "failed"
+            comparison.error_message = "No elements decomposed from claim"
+            comparison.completed_at = datetime.now(UTC)
+            db.commit()
+            return
+
+        # Step 2: Single batched comparison call
+        elements_json = json.dumps(
+            [{"text": e.get("text", ""), "order": e.get("order", i + 1)}
+             for i, e in enumerate(elements)],
+            ensure_ascii=False,
+        )
+
+        compare_prompt = (
+            "You are a patent claim comparison assistant. For each claim "
+            "element, assess whether the prior-art document discloses it.\n\n"
+            "For each element, return:\n"
+            '- "order": the element order number\n'
+            '- "verdict": "found", "not_found", or "partial"\n'
+            '- "confidence": "high" (exact disclosure), "medium" (inferred), '
+            '"low" (arguable/implicit)\n'
+            '- "source_snippet": exact text from the prior art that discloses '
+            'the element, or null if not_found\n'
+            '- "reasoning": one sentence in Turkish explaining the verdict\n'
+            '- "argument_opportunity": potential argument for the attorney '
+            "in Turkish, or null\n\n"
+            "CRITICAL: source_snippet must be EXACT text copied from the "
+            "prior art. Do not paraphrase. If you cannot find exact text, "
+            'set verdict to "not_found" and source_snippet to null.\n\n'
+            f"Claim elements:\n{elements_json}\n\n"
+            f"Prior-art document:\n{prior_art_text[:8000]}"
+        )
+
+        try:
+            compare_output, _ = asyncio.run(generate(compare_prompt))
+            parsed = json.loads(compare_output)
+            results = parsed.get("results", parsed.get("elements", []))
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            logger.warning("Claim comparison failed: %s", exc)
+            comparison.status = "failed"
+            comparison.error_message = f"Comparison failed: {exc}"
+            comparison.completed_at = datetime.now(UTC)
+            db.commit()
+            return
+
+        # Step 3: Create elements with snippet verification
+        for i, result in enumerate(results):
+            element_text = ""
+            for e in elements:
+                if e.get("order") == result.get("order"):
+                    element_text = e.get("text", "")
+                    break
+            if not element_text:
+                element_text = result.get("element_text", elements[i].get("text", "") if i < len(elements) else "")
+
+            verdict = result.get("verdict", "not_found")
+            if verdict not in ("found", "not_found", "partial"):
+                verdict = "not_found"
+
+            confidence = result.get("confidence", "low")
+            if confidence not in ("high", "medium", "low"):
+                confidence = "low"
+
+            snippet = result.get("source_snippet")
+            # Verify snippet is an actual substring of the prior art
+            if snippet and snippet.strip() and snippet.strip() in prior_art_text:
+                source_snippet = snippet.strip()
+            else:
+                # Snippet is hallucinated or not found — strip it
+                source_snippet = None
+                if verdict == "found":
+                    verdict = "partial"
+                    confidence = "low"
+
+            element = ClaimComparisonElement(
+                firm_id=fid,
+                comparison_id=cid,
+                element_text=element_text,
+                sort_order=i,
+                verdict=verdict,
+                confidence=confidence,
+                source_snippet=source_snippet,
+                reasoning=result.get("reasoning"),
+                argument_opportunity=result.get("argument_opportunity"),
+            )
+            db.add(element)
+
+        comparison.status = "completed"
+        comparison.model_used = settings.openrouter_text_model
+        comparison.completed_at = datetime.now(UTC)
+        db.commit()
+
+    except Exception as exc:
+        db.rollback()
+        db.execute(_SET_FIRM_ID, {"fid": str(firm_id)})
+        comparison = db.get_one(ClaimComparison, cid)
+        comparison.status = "failed"
+        comparison.error_message = str(exc)
+        comparison.completed_at = datetime.now(UTC)
+        db.commit()
         raise
     finally:
         db.close()

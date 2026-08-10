@@ -49,6 +49,11 @@ class Firm(Base):
     # the firm from the key and sets app.firm_id for RLS. Nullable — not every
     # firm uses Marksoft.
     marksoft_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Per-firm reminder cadence (spec 038). When NULL, falls back to the
+    # global settings.reminder_days / settings.sms_reminder_levels env vars.
+    # Comma-separated day values, same format as the env vars.
+    reminder_days: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sms_reminder_levels: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class User(Base):
@@ -839,6 +844,73 @@ class ClassificationSuggestion(Base):
     )
 
 
+class ClaimComparison(Base):
+    """Claim comparison assistant (spec 035). Tenant-scoped via firm_id,
+    RLS. Tracks an LLM-based element-by-element comparison of a patent
+    claim against a prior-art document."""
+
+    __tablename__ = "claim_comparisons"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patent_files.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    claim_text: Mapped[str] = mapped_column(Text, nullable=False)
+    prior_art_document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    claim_label: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(
+        String(20), default="pending", server_default="pending"
+    )
+    error_message: Mapped[str | None] = mapped_column(Text)
+    model_used: Mapped[str | None] = mapped_column(String(100))
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ClaimComparisonElement(Base):
+    """Individual element in a claim comparison chart (spec 035).
+    Tenant-scoped via firm_id, RLS."""
+
+    __tablename__ = "claim_comparison_elements"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    firm_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("firms.id"), nullable=False
+    )
+    comparison_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("claim_comparisons.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    element_text: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(10), nullable=False)
+    source_snippet: Mapped[str | None] = mapped_column(Text)
+    reasoning: Mapped[str | None] = mapped_column(Text)
+    argument_opportunity: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 # Every table above except `firms` itself carries `firm_id` and is protected
 # by Postgres RLS -- see alembic/versions/0001_initial.py and
 # docs/adr/0004-tenant-isolation-row-level-security.md. Adding a new
@@ -866,4 +938,6 @@ TENANT_SCOPED_TABLES = (
     "prior_art_searches",
     "prior_art_results",
     "classification_suggestions",
+    "claim_comparison_elements",
+    "claim_comparisons",
 )

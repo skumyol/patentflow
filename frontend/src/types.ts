@@ -399,3 +399,59 @@ export interface FileClassification {
   ipc_classes: string[];
   cpc_classes: string[];
 }
+
+/** Per-firm SMTP settings status (ADR-0015 / spec 036). */
+export interface SmtpSettingsStatus {
+  smtp_configured: boolean;
+}
+
+/** Per-firm SMS settings status (ADR-0016 / spec 036). */
+export interface SmsSettingsStatus {
+  sms_configured: boolean;
+}
+
+/** Per-firm reminder cadence (spec 038). */
+export interface ReminderSettings {
+  reminder_days: number[];
+  sms_reminder_levels: number[];
+  source: "per_firm" | "global_default";
+}
+
+/** Claim comparison element (spec 035). */
+export interface ClaimComparisonElement {
+  id: string;
+  element_text: string;
+  sort_order: number;
+  verdict: "found" | "not_found" | "partial";
+  confidence: "high" | "medium" | "low";
+  source_snippet: string | null;
+  reasoning: string | null;
+  argument_opportunity: string | null;
+  notes: string | null;
+}
+
+/** Claim comparison (spec 035). */
+export interface ClaimComparison {
+  id: string;
+  file_id: string;
+  claim_text: string;
+  claim_label: string | null;
+  prior_art_document_id: string;
+  status: "pending" | "completed" | "failed";
+  error_message: string | null;
+  model_used: string | null;
+  created_by: string;
+  created_at: string;
+  completed_at: string | null;
+  elements: ClaimComparisonElement[];
+}
+
+/** Claim comparison summary (list view, spec 035). */
+export interface ClaimComparisonSummary {
+  id: string;
+  claim_label: string | null;
+  status: "pending" | "completed" | "failed";
+  created_at: string;
+  completed_at: string | null;
+  element_count: number;
+}

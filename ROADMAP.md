@@ -157,12 +157,11 @@ Exit criteria (pilot target, per ADR-0011):
 ## Phase 6 — Patent intelligence (research / blocked)
 
 Duration: TBD
-Status: Mostly done — EPATS workflow helper (spec 031), portfolio
-analytics (spec 032), prior-art search assistant (spec 033), and
-CPC/IPC classification suggestion (spec 034) are all implemented.
-Claim comparison is the remaining research item. Deep-dive research
-completed 2026-08-09 for all 5 items — findings below, full docs in
-`docs/research/`.
+Status: Done — all 5 items implemented: EPATS workflow helper (spec
+031), portfolio analytics (spec 032), prior-art search assistant (spec
+033), CPC/IPC classification suggestion (spec 034), and claim comparison
+assistant (spec 035). Deep-dive research completed 2026-08-09 for all 5
+items — findings below, full docs in `docs/research/`.
 
 - [x] EPATS workflow helper — spec 031 (Done: `epats_checklists` +
       `epats_checklist_items` tables with RLS, 6 action-type templates,
@@ -195,7 +194,14 @@ completed 2026-08-09 for all 5 items — findings below, full docs in
       search: pgvector + BGE-M3 or turkish-e5-large (multilingual
       embeddings). No pre-built Turkish patent embedding corpus exists.
 
-- [ ] Claim comparison assistant — `docs/research/claim_comparison.md`
+- [x] Claim comparison assistant — spec 035 (Done: `claim_comparisons`
+      + `claim_comparison_elements` tables with RLS, async LLM task via
+      Procrastinate using FiNE-Patents workflow (decompose → retrieve →
+      reason), source snippet verification (hallucinated snippets stripped),
+      verdict/confidence badges, editable attorney notes, audit events,
+      ClaimComparisonPage with polling + claim chart table, FileDetailPage
+      "İstem karşılaştırma" section with document dropdown. 13 integration
+      tests.).
       **[2026-08-09 research]**
       `docs/research/2026-08-claim-comparison-cpc-ipc-research.md` (Part I):
       feasibility moderate. FiNE-Patents architecture (LLM decompose →

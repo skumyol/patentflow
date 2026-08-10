@@ -554,3 +554,58 @@ class FileClassificationOut(BaseModel):
 
 class ClassificationSuggestResponse(BaseModel):
     task_id: str
+
+
+# --- Claim comparison (spec 035) ---
+
+
+class ClaimComparisonCreate(BaseModel):
+    claim_text: str
+    claim_label: str | None = None
+    prior_art_document_id: uuid.UUID
+
+
+class ClaimComparisonElementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    element_text: str
+    sort_order: int
+    verdict: str
+    confidence: str
+    source_snippet: str | None = None
+    reasoning: str | None = None
+    argument_opportunity: str | None = None
+    notes: str | None = None
+
+
+class ClaimComparisonOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    file_id: uuid.UUID
+    claim_text: str
+    claim_label: str | None = None
+    prior_art_document_id: uuid.UUID
+    status: str
+    error_message: str | None = None
+    model_used: str | None = None
+    created_by: uuid.UUID
+    created_at: datetime
+    completed_at: datetime | None = None
+    elements: list[ClaimComparisonElementOut] = []
+
+
+class ClaimComparisonSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    claim_label: str | None = None
+    status: str
+    created_at: datetime
+    completed_at: datetime | None = None
+    element_count: int = 0
+
+
+class ClaimComparisonElementNotesUpdate(BaseModel):
+    notes: str | None = None

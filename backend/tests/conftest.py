@@ -29,6 +29,8 @@ TABLES_IN_DELETE_ORDER = (
     "prior_art_results",  # references firms/prior_art_searches (spec 033)
     "prior_art_searches",  # references firms/patent_files (spec 033)
     "classification_suggestions",  # references firms/patent_files (spec 034)
+    "claim_comparison_elements",  # references firms/claim_comparisons (spec 035)
+    "claim_comparisons",  # references firms/patent_files/documents (spec 035)
     "patent_corpus",  # global, no FKs (spec 033)
     "fee_schedule_entries",  # global, no FKs (spec 030)
     "user_feedback",

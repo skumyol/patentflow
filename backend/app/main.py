@@ -22,6 +22,7 @@ from app.routers.analytics import router as analytics_router
 from app.routers.annuities import router as annuities_router
 from app.routers.auth import router as auth_router
 from app.routers.classification import router as classification_router
+from app.routers.claim_comparison import router as claim_comparison_router
 from app.routers.deadline_rules import router as deadline_rules_router
 from app.routers.deadlines import router as deadlines_router
 from app.routers.drafts import router as drafts_router
@@ -73,6 +74,7 @@ app.include_router(epats_checklists_router)
 app.include_router(analytics_router)
 app.include_router(prior_art_router)
 app.include_router(classification_router)
+app.include_router(claim_comparison_router)
 
 
 @app.get("/health")
