@@ -430,7 +430,7 @@ export function DashboardPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Ara: başvuru no, başlık, vekil..."
-                className="w-56 rounded-[14px] border border-line bg-cream/40 px-3 py-1.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                className="w-full max-w-56 rounded-[14px] border border-line bg-cream/40 px-3 py-1.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
               />
               <select
                 value={statusFilter}

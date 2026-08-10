@@ -119,7 +119,7 @@ class TestSmtpSettings:
             json=_SMTP_PAYLOAD,
         )
         assert resp.status_code == 500
-        assert "SMTP_ENCRYPTION_KEY" in resp.json()["detail"]
+        assert "kaydedilemedi" in resp.json()["detail"]
 
     def test_get_returns_only_boolean(self, client, admin_engine):
         firm, staff = seed_firm(admin_engine, "Get SMTP Firm")

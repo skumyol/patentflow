@@ -202,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
-        <nav className="mt-2 flex gap-1.5" aria-label="Mobil navigasyon">
+        <nav className="mt-2 flex flex-wrap gap-1.5" aria-label="Mobil navigasyon">
           {navItems.map((item) => (
             <Link
               key={item.to}

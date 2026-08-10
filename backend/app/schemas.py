@@ -2,13 +2,35 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+def _validate_password_complexity(v: str) -> str:
+    """Enforce minimum password strength (SYS-AUTH-001).
+
+    Min 8 chars, at least one letter and one digit. Max 128 to
+    prevent DoS via expensive bcrypt hashing.
+    """
+    if len(v) < 8:
+        raise ValueError("Şifre en az 8 karakter olmalıdır.")
+    if len(v) > 128:
+        raise ValueError("Şifre 128 karakterden uzun olamaz.")
+    if not any(c.isalpha() for c in v):
+        raise ValueError("Şifre en az bir harf içermelidir.")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("Şifre en az bir rakam içermelidir.")
+    return v
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str
-    firm_name: str
+    password: str = Field(..., min_length=8, max_length=128)
+    firm_name: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: str) -> str:
+        return _validate_password_complexity(v)
 
 
 class LoginRequest(BaseModel):
@@ -17,8 +39,13 @@ class LoginRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_new_password(cls, v: str) -> str:
+        return _validate_password_complexity(v)
 
 
 class TokenResponse(BaseModel):

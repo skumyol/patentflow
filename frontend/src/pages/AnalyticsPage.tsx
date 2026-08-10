@@ -94,7 +94,7 @@ export function AnalyticsPage() {
         </h1>
 
         {/* Portföy özeti — portfolio summary cards */}
-        <section className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard label="Toplam dosya" value={totalMatters} />
           <StatCard label="Patent" value={patentCount} variant="accent" />
           <StatCard label="Marka" value={trademarkCount} variant="bronze" />
@@ -151,7 +151,7 @@ export function AnalyticsPage() {
         </section>
 
         {/* Süre risk dağılımı — deadline risk distribution */}
-        <section className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <StatCard
             label="Vadesi geçmiş"
             value={dr.overdue}

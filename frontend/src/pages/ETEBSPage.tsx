@@ -200,7 +200,7 @@ export function ETEBSPage() {
               )}
 
               {status?.last_pull_summary && (
-                <div className="mt-4 grid grid-cols-3 gap-3">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="rounded-2xl bg-green-50 p-3 text-center">
                     <div className="text-2xl font-semibold text-green-700">
                       {status.last_pull_summary.ingested}

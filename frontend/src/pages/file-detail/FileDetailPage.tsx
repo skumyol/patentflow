@@ -111,7 +111,7 @@ export function FileDetailPage() {
                 </span>
               )}
             </p>
-            <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-ink">
+            <dl className="mt-4 grid grid-cols-1 gap-2 text-sm text-ink sm:grid-cols-2">
               <div>
                 <dt className="text-muted">Başvuru tarihi</dt>
                 <dd>{formatDate(file.filing_date)}</dd>

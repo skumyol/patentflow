@@ -4,30 +4,35 @@ Staff-only endpoints for managing per-firm SMTP and SMS gateway
 credentials (ADR-0015 / ADR-0016) and per-firm reminder cadence
 (spec 038). Passwords and API keys are never returned in GET
 responses — only a boolean indicating whether settings are configured.
+All mutations are audit-logged (SYS-AUD-001).
 """
 
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+from app.audit import record_audit
 from app.core.database import get_db
 from app.email import encrypt_smtp_password
 from app.models import Firm, FirmSmsSettings, FirmSmtpSettings
 from app.reminders import get_reminder_days, get_sms_reminder_levels
 from app.security import CurrentUser, require_staff
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["settings"])
 
 
 class SmtpSettingsRequest(BaseModel):
-    smtp_host: str
-    smtp_port: int = 587
-    smtp_user: str
-    smtp_password: str
-    smtp_from: str
-    smtp_reply_to: str | None = None
+    smtp_host: str = Field(..., min_length=1, max_length=255)
+    smtp_port: int = Field(..., ge=1, le=65535)
+    smtp_user: str = Field(..., min_length=1, max_length=255)
+    smtp_password: str = Field(..., min_length=1, max_length=255)
+    smtp_from: EmailStr
+    smtp_reply_to: EmailStr | None = None
     smtp_use_tls: bool = True
 
 
@@ -36,9 +41,9 @@ class SmtpSettingsStatus(BaseModel):
 
 
 class SmsSettingsRequest(BaseModel):
-    api_key: str
-    api_hash: str
-    sender_id: str
+    api_key: str = Field(..., min_length=1, max_length=255)
+    api_hash: str = Field(..., min_length=1, max_length=255)
+    sender_id: str = Field(..., min_length=1, max_length=11)
 
 
 class SmsSettingsStatus(BaseModel):
@@ -54,15 +59,16 @@ def put_smtp_settings(
     """Set or update per-firm SMTP credentials (ADR-0015).
 
     The SMTP password is encrypted with Fernet before storage. If
-    SMTP_ENCRYPTION_KEY is unset, returns 500 with a clear message.
+    SMTP_ENCRYPTION_KEY is unset, returns 500 with a generic message.
     """
     try:
         encrypted_password = encrypt_smtp_password(req.smtp_password)
-    except ValueError as exc:
+    except ValueError:
+        logger.exception("SMTP password encryption failed for firm %s", current_user.firm_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
-        ) from exc
+            detail="SMTP ayarları kaydedilemedi. Şifreleme anahtarı eksik olabilir.",
+        ) from None
 
     existing = db.query(FirmSmtpSettings).filter_by(firm_id=current_user.firm_id).first()
     if existing:
@@ -88,6 +94,15 @@ def put_smtp_settings(
             )
         )
 
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.smtp.update",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={"smtp_host": req.smtp_host, "smtp_port": req.smtp_port},
+    )
     return SmtpSettingsStatus(smtp_configured=True)
 
 
@@ -113,6 +128,15 @@ def delete_smtp_settings(
     existing = db.query(FirmSmtpSettings).filter_by(firm_id=current_user.firm_id).first()
     if existing:
         db.delete(existing)
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.smtp.delete",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={},
+    )
     return SmtpSettingsStatus(smtp_configured=False)
 
 
@@ -139,6 +163,15 @@ def put_sms_settings(
             )
         )
 
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.sms.update",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={"sender_id": req.sender_id},
+    )
     return SmsSettingsStatus(sms_configured=True)
 
 
@@ -164,6 +197,15 @@ def delete_sms_settings(
     existing = db.query(FirmSmsSettings).filter_by(firm_id=current_user.firm_id).first()
     if existing:
         db.delete(existing)
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.sms.delete",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={},
+    )
     return SmsSettingsStatus(sms_configured=False)
 
 
@@ -266,6 +308,18 @@ def put_reminder_settings(
     firm = db.get_one(Firm, current_user.firm_id)
     firm.reminder_days = ",".join(str(d) for d in sorted(req.reminder_days, reverse=True))
     firm.sms_reminder_levels = ",".join(str(level) for level in req.sms_reminder_levels)
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.reminders.update",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={
+            "reminder_days": req.reminder_days,
+            "sms_reminder_levels": req.sms_reminder_levels,
+        },
+    )
     db.commit()
 
     return ReminderSettingsOut(
@@ -284,6 +338,15 @@ def delete_reminder_settings(
     firm = db.get_one(Firm, current_user.firm_id)
     firm.reminder_days = None
     firm.sms_reminder_levels = None
+    record_audit(
+        db,
+        firm_id=current_user.firm_id,
+        actor=current_user,
+        action="settings.reminders.delete",
+        target_type="firm",
+        target_id=current_user.firm_id,
+        metadata={},
+    )
     db.commit()
 
     return ReminderSettingsOut(
