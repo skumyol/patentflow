@@ -17,6 +17,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+import app.tasks  # noqa: F401 — triggers @app.task registration in all submodules
+from app.core.procrastinate import procrastinate_app
 from app.core.settings import settings
 from app.routers.analytics import router as analytics_router
 from app.routers.annuities import router as annuities_router
@@ -37,7 +39,6 @@ from app.routers.portal import router as portal_router
 from app.routers.prior_art import router as prior_art_router
 from app.routers.reports import router as reports_router
 from app.routers.settings import router as settings_router
-from app.tasks import procrastinate_app
 from app.websocket import manager
 
 logging.basicConfig(level=logging.INFO)

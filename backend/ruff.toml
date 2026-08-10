@@ -13,3 +13,7 @@ ignore = [
 # guard shares it, and still in the integration tests that keep their own.
 "tests/conftest.py" = ["BLE001"]
 "tests/integration/*" = ["BLE001"]
+# Task registration imports must come after shared utility definitions,
+# so E402 is expected. I001 conflicts with E402 when multi-name imports
+# from the same module are kept on one line.
+"app/tasks/__init__.py" = ["E402", "I001"]

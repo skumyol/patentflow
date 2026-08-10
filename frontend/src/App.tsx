@@ -7,7 +7,7 @@ import { ClaimComparisonPage } from "./pages/ClaimComparisonPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { ETEBSPage } from "./pages/ETEBSPage";
-import { FileDetailPage } from "./pages/FileDetailPage";
+import { FileDetailPage } from "./pages/file-detail/FileDetailPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
 import { PriorArtSearchPage } from "./pages/PriorArtSearchPage";

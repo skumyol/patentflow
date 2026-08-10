@@ -21,5 +21,5 @@
   // Test files import `node:test`/`node:assert`, which would need @types/node
   // as a devDependency just to typecheck them. `node --test` executes them for
   // real, which is the check that matters — see src/lib/status.test.ts.
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

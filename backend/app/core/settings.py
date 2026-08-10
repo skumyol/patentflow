@@ -128,6 +128,13 @@ class Settings(BaseSettings):
     # Embedding model via OpenRouter (ADR-0018). Uses the same API key.
     openrouter_embedding_model: str = "baai/bge-m3"
 
+    # Fixed admin credentials for first-login on a fresh deploy. When both
+    # are set, `app.core.provisioning.ensure_seed_admin` creates (or updates)
+    # an admin user in an "Admin" firm on every deploy. When either is unset,
+    # seeding is skipped and the first user registers through the UI.
+    seed_admin_email: str | None = None
+    seed_admin_password: str | None = None
+
     @model_validator(mode="after")
     def _reject_dev_defaults_in_production(self) -> "Settings":
         """Refuse to boot a production deployment on values that are only
