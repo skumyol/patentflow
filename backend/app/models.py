@@ -54,6 +54,13 @@ class Firm(Base):
     # Comma-separated day values, same format as the env vars.
     reminder_days: Mapped[str | None] = mapped_column(Text, nullable=True)
     sms_reminder_levels: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Per-firm toggle for external AI (LLM keyword extraction, embeddings,
+    # novelty risk summary) in prior-art search (spec 033). When False or
+    # NULL, prior-art search falls back to simple keyword extraction without
+    # calling OpenRouter or generating embeddings.
+    external_ai_allowed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false"), default=False
+    )
 
 
 class User(Base):
