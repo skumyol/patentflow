@@ -16,15 +16,16 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   # Backend: FastAPI serving the SPA at /app (ADR-0006) and the API at root
   # paths. Runs migrations + provisioning on startup, then starts uvicorn.
   # ENVIRONMENT=production is required so the settings validator enforces real
   # secrets (app/core/settings.py).
   backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: patentflow-app  # build:
+      #   context: .
+      #   dockerfile: Dockerfile
     ports:
       - "8000:8000"
     env_file:
@@ -52,9 +53,9 @@ services:
   # Worker: same image, different command. Processes OCR and AI draft tasks
   # from Procrastinate queues (spec 003, 005).
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: patentflow-app  # build:
+      #   context: .
+      #   dockerfile: Dockerfile
     env_file:
       - backend/.env
     environment:
